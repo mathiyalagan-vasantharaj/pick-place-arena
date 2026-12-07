@@ -6,8 +6,11 @@ Keys are relative to the camera, so "up arrow" always moves away from you, even 
   Arrows      move on the table plane          W / S   up / down
   Q / E       rotate gripper                   SPACE   close / open gripper
   SHIFT       hold for slow, precise moves     H       gripper back home
-  R           reset the scene                  C       reset camera
+  ENTER       finish the round now             N       new round (new random layout)
+  R           restart this round               C       reset camera
   Mouse       left-drag = orbit, right-drag = pan, wheel = zoom          ESC quit
+
+Each finished round is appended to results/local_results.jsonl.
 
 The window is drawn straight to the screen with GLFW + MuJoCo's own renderer (the same way the official
 MuJoCo viewer works), so no off-screen copy of the picture is needed.
@@ -18,16 +21,18 @@ import glfw
 import mujoco
 import numpy as np
 
-from .robot import Arena
+from .game import TIME_LIMIT, Game
+from .robot import COLORS, Arena
 
-SIM_HZ = 60           # control ticks per simulated second (each tick = 8 physics steps of 2 ms)
 SPEED = 0.25          # m/s for normal moves
 SLOW = 0.3            # speed factor while SHIFT is held
 YAW_SPEED = 1.5       # rad/s
 
-HELP = ("Arrows\nW / S\nQ / E\nSPACE\nSHIFT\nH / R / C\nMouse\nESC\nF1",
-        "move on table\nup / down\nrotate gripper\nclose / open gripper\nslow, precise\n"
-        "home / reset scene / reset camera\ndrag = orbit, right-drag = pan, wheel = zoom\nquit\nhide this help")
+HELP = ("Arrows\nW / S\nQ / E\nSPACE\nSHIFT\nENTER\nN / R\nH / C\nMouse\nESC\nF1",
+        "move on table\nup / down\nrotate gripper\nclose / open gripper\nslow, precise\nfinish round\n"
+        "new round / restart round\nhome / reset camera\ndrag = orbit, right-drag = pan, wheel = zoom\n"
+        "quit\nhide this help")
+RESULTS_FILE = "results/local_results.jsonl"
 
 
 def plane_axes(azimuth_deg: float):
@@ -60,6 +65,8 @@ class TeleopApp:
         glfw.swap_interval(1)                                   # sync to the monitor refresh
 
         self.arena = Arena()
+        self.game = Game(self.arena, RESULTS_FILE)
+        self.sim_hz = 1.0 / self.arena.control_dt               # 62.5 control ticks per second
         m = self.arena.model
         self.scene = mujoco.MjvScene(m, maxgeom=10000)
         self.context = mujoco.MjrContext(m, mujoco.mjtFontScale.mjFONTSCALE_150)
@@ -90,12 +97,18 @@ class TeleopApp:
             self.held.add(key)
             if key == glfw.KEY_ESCAPE:
                 glfw.set_window_should_close(self.window, True)
-            elif key == glfw.KEY_SPACE:
+            elif key == glfw.KEY_SPACE and self.game.state != "done":
                 self.arena.set_gripper(not self.arena.closed)
-            elif key == glfw.KEY_H:
+                self.game.on_grip()
+            elif key == glfw.KEY_H and self.game.state != "done":
                 self.arena.set_target(self.arena.home_pos, 0.0)
+                self.game.on_input()
+            elif key == glfw.KEY_ENTER:
+                self.game.finish("player")
+            elif key == glfw.KEY_N:
+                self.game.new_round()
             elif key == glfw.KEY_R:
-                self.arena.reset()
+                self.game.new_round(self.game.seed)
             elif key == glfw.KEY_C:
                 self.reset_camera()
             elif key == glfw.KEY_F1:
@@ -130,14 +143,19 @@ class TeleopApp:
     # ------------------------------------------------------------------ loop
     def tick(self, dt: float):
         """Move the target from held keys, then step the robot. Keeps simulated time in step with real time."""
+        step = 1.0 / self.sim_hz
         self._accum = min(self._accum + dt, 0.1)               # never try to catch up more than 0.1 s
-        while self._accum >= 1.0 / SIM_HZ:
-            forward, right = plane_axes(self.cam.azimuth)
-            vel, yaw_rate = key_velocity(self.held, forward, right)
-            a = self.arena
-            a.set_target(a.target + vel / SIM_HZ, a.yaw + yaw_rate / SIM_HZ)
+        while self._accum >= step:
+            a, g = self.arena, self.game
+            if g.state != "done":                                 # controls are frozen on the results screen
+                forward, right = plane_axes(self.cam.azimuth)
+                vel, yaw_rate = key_velocity(self.held, forward, right)
+                if np.any(vel) or yaw_rate:
+                    g.on_input()                                  # first movement starts the clock
+                a.set_target(a.target + vel * step, a.yaw + yaw_rate * step)
             a.step()
-            self._accum -= 1.0 / SIM_HZ
+            g.update()
+            self._accum -= step
 
     def render(self):
         w, h = glfw.get_framebuffer_size(self.window)
@@ -145,13 +163,31 @@ class TeleopApp:
         mujoco.mjv_updateScene(self.arena.model, self.arena.data, self.opt, self.pert, self.cam,
                                mujoco.mjtCatBit.mjCAT_ALL, self.scene)
         mujoco.mjr_render(viewport, self.scene, self.context)
-        a, t = self.arena, self.arena.target
-        status = (f"Gripper: {'CLOSED' if a.closed else 'open'}\n"
-                  f"x {t[0]:+.3f}  y {t[1]:+.3f}  z {t[2]:+.3f} m\n"
-                  f"yaw {np.degrees(a.yaw):+.0f} deg\n{self.fps:.0f} fps")
+        a, g, t = self.arena, self.game, self.arena.target
+        clock = {"waiting": "move to start", "running": f"{g.elapsed():5.1f} / {TIME_LIMIT:.0f} s",
+                 "done": f"{g.elapsed():5.1f} s  (finished)"}[g.state]
+        cubes = g.cube_status()
+        marks = "  ".join(f"{c}:{'OK' if cubes[c]['correct'] else ('WRONG' if cubes[c]['wrong_zone'] else '--')}"
+                          for c in COLORS)
         mujoco.mjr_overlay(mujoco.mjtFont.mjFONT_NORMAL, mujoco.mjtGridPos.mjGRID_TOPLEFT, viewport,
-                           "Panda teleop\n\n\n", status, self.context)
-        if self.show_help:
+                           "Round\nTime\nCubes\nGripper\nTarget",
+                           f"{g.round}\n{clock}\n{marks}\n{'CLOSED' if a.closed else 'open'}  "
+                           f"(yaw {np.degrees(a.yaw):+.0f} deg)\n"
+                           f"x {t[0]:+.3f}  y {t[1]:+.3f}  z {t[2]:+.3f} m", self.context)
+        mujoco.mjr_overlay(mujoco.mjtFont.mjFONT_NORMAL, mujoco.mjtGridPos.mjGRID_BOTTOMRIGHT, viewport,
+                           f"{self.fps:.0f} fps", "", self.context)
+        if g.state == "done" and g.result:
+            r = g.result
+            left = "RESULT\n\nTime\nAccuracy\nScore\nGrips\n" + "\n".join(c["color"] for c in r.cubes) + \
+                   "\n\nN = next round"
+            right = (f"({r.finished_by})\n\n{r.seconds:.1f} s\n{r.accuracy_pct:.1f} %\n{r.score:.1f} / 100\n"
+                     f"{r.grips}\n" + "\n".join(
+                         (f"in zone, {c['distance_cm']:.1f} cm off centre" if c["correct"] else
+                          "in WRONG zone" if c["in_wrong_zone"] else
+                          "fell off table" if c["off_table"] else "not placed") for c in r.cubes) + "\n\nR = retry")
+            mujoco.mjr_overlay(mujoco.mjtFont.mjFONT_NORMAL, mujoco.mjtGridPos.mjGRID_TOPRIGHT, viewport,
+                               left, right, self.context)
+        if self.show_help and g.state != "done":
             mujoco.mjr_overlay(mujoco.mjtFont.mjFONT_NORMAL, mujoco.mjtGridPos.mjGRID_BOTTOMLEFT, viewport,
                                HELP[0], HELP[1], self.context)
         return viewport

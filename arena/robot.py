@@ -19,6 +19,7 @@ COLORS = ("red", "green", "blue")
 WS_LO = np.array([0.25, -0.45, 0.012])
 WS_HI = np.array([0.75, 0.45, 0.40])
 GRIP_OPEN, GRIP_CLOSED = 255.0, 0.0
+SUBSTEPS = 8              # physics steps per control tick: 8 x 2 ms = 16 ms (62.5 ticks per second)
 
 
 def _rotz(a: float) -> np.ndarray:
@@ -38,6 +39,7 @@ class Arena:
         self._mocap = {n: m.body(n).mocapid[0] for n in ("target", "target_shadow") + tuple(
             "zone_" + c for c in COLORS)}
         self._jacp, self._jacr = np.zeros((3, m.nv)), np.zeros((3, m.nv))
+        self.control_dt = SUBSTEPS * m.opt.timestep          # simulated seconds per step() call
         self.reset()
 
     # ------------------------------------------------------------------ episode
@@ -63,8 +65,8 @@ class Arena:
         self.closed = bool(closed)
         self.data.ctrl[7] = GRIP_CLOSED if closed else GRIP_OPEN
 
-    def step(self, n_substeps: int = 8, ik_iters: int = 2) -> None:
-        """One control tick: IK toward the target, then n physics steps (8 x 2 ms = 60 Hz)."""
+    def step(self, n_substeps: int = SUBSTEPS, ik_iters: int = 2) -> None:
+        """One control tick: IK toward the target, then n physics steps (8 x 2 ms = 16 ms)."""
         for _ in range(ik_iters):
             self._ik_iteration()
         self.data.ctrl[:7] = self.q_des
