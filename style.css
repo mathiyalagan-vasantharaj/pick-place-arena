@@ -48,3 +48,30 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; margin-right: 2p
 .small-note { margin: 6px 0 0; font-size: 12px; color: #9fb1c3; }
 #hand-msg:empty { display: none; }
 #cam { right: 14px; bottom: 48px; padding: 0; width: 320px; height: 240px; overflow: hidden; }
+
+button { padding: 8px 14px; border: 0; border-radius: 8px; cursor: pointer; background: #3a78ff; color: #fff;
+  font: 600 14px system-ui, sans-serif; }
+button:hover { background: #2f66e0; } button:disabled { opacity: 0.6; cursor: wait; }
+button.secondary { background: #34495e; } button.secondary:hover { background: #3f5871; }
+#finish-btn { margin-top: 10px; width: 100%; }
+#next-btn { width: 100%; margin-top: 6px; background: #27924a; }
+
+#banner { top: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 14px; align-items: center;
+  padding: 8px 14px; font-weight: 600; }
+
+.overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+  background: rgba(10, 16, 22, 0.82); z-index: 5; padding: 20px; overflow: auto; }
+.card { background: #1b2834; border: 1px solid #2d4052; border-radius: 16px; padding: 26px 30px; width: min(560px, 100%); }
+.card h1 { margin: 0 0 10px; font-size: 22px; }
+.card p { color: #c5d2de; }
+.card label { display: block; margin: 12px 0; color: #c5d2de; }
+.card input[type=text], .card input:not([type]), .card input[type=email] { display: block; width: 100%; margin-top: 4px;
+  padding: 9px 11px; border-radius: 8px; border: 1px solid #3a4f63; background: #12202b; color: #fff; font-size: 15px; }
+.card fieldset { border: 1px solid #2d4052; border-radius: 8px; margin: 12px 0; padding: 6px 12px; }
+.card legend { color: #9fb1c3; font-size: 13px; }
+.card label.inline { display: inline-block; margin: 6px 18px 6px 0; }
+.card label.check { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; }
+.card button[type=submit] { width: 100%; padding: 11px; font-size: 16px; margin-top: 8px; }
+.error { color: #ff8a8a; min-height: 1em; }
+dl.big { font-size: 18px; margin: 14px 0; } dl.big b { font-size: 30px; color: #8fe39f; }
+#final-games { color: #c5d2de; padding-left: 18px; }

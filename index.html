@@ -20,13 +20,14 @@
   <section id="hud" class="panel">
     <div class="title">Pick-Place Arena</div>
     <dl>
-      <dt>Round</dt><dd id="round">1</dd>
+      <dt>Game</dt><dd id="round">–</dd>
       <dt>Time</dt><dd id="clock">move to start</dd>
       <dt>Cubes</dt><dd id="cubes"></dd>
       <dt>Gripper</dt><dd id="gripper">open</dd>
       <dt>Target</dt><dd id="target" class="mono"></dd>
     </dl>
     <p class="task">Put each cube in the zone of its color. Faster and more centred = more points.</p>
+    <button id="finish-btn" class="secondary hidden">Finish this game</button>
     <button id="hand-btn">Use hand control (webcam)</button>
     <p id="hand-msg" class="small-note"></p>
     <p class="small-note">The camera picture is processed only in this browser. No video is recorded or sent anywhere.</p>
@@ -45,8 +46,54 @@
       <dt>Score</dt><dd><b id="r-score"></b> / 100</dd>
     </dl>
     <ul id="r-cubes"></ul>
-    <p class="keys"><kbd>N</kbd> next round &nbsp; <kbd>R</kbd> retry this layout</p>
+    <p class="keys" id="result-keys"><kbd>N</kbd> new practice layout &nbsp; <kbd>R</kbd> retry this layout</p>
+    <button id="next-btn" class="hidden">Next game</button>
   </section>
+
+  <!-- top-centre: which round this is -->
+  <div id="banner" class="panel hidden">
+    <span id="banner-text"></span>
+    <button id="start-scored" class="hidden">I'm ready: start the scored games (Enter)</button>
+  </div>
+
+  <!-- registration -->
+  <div id="register" class="overlay">
+    <form id="reg-form" class="card" autocomplete="on">
+      <h1>Robot teleoperation test</h1>
+      <p>Control a real-size <b>Franka Panda</b> robot arm in simulation and sort three colored cubes into their zones.
+         You get a <b>practice round</b> first, then <b>2 scored games</b> (max 3 minutes each). Your score depends on
+         <b>accuracy</b> and <b>time</b>. You can take the test <b>once</b>.</p>
+      <label>Full name <input name="name" required minlength="2" maxlength="120" autocomplete="name"></label>
+      <label>Email <input name="email" type="email" required maxlength="200" autocomplete="email"></label>
+      <fieldset>
+        <legend>Control with</legend>
+        <label class="inline"><input type="radio" name="control" value="keyboard" checked> Keyboard</label>
+        <label class="inline"><input type="radio" name="control" value="hand"> My hand (webcam) + keyboard</label>
+      </fieldset>
+      <label class="check"><input type="checkbox" name="camera" required>
+        I understand that if I use hand control, the webcam picture is processed only in this browser; no video is recorded or sent.</label>
+      <label class="check"><input type="checkbox" name="consent" required>
+        I agree that my name, email, robot control (positions, times, grips) and scores are stored to evaluate this test.</label>
+      <button id="reg-btn" type="submit">Start</button>
+      <p id="reg-error" class="error"></p>
+      <p id="local-note" class="small-note">Local test mode: no database configured, results will not be saved.</p>
+    </form>
+  </div>
+
+  <!-- end screen -->
+  <div id="final" class="overlay hidden">
+    <div class="card">
+      <h1 id="final-title">Thank you!</h1>
+      <dl class="big">
+        <dt>Score</dt><dd><b id="final-score"></b> / 100</dd>
+        <dt>Accuracy</dt><dd id="final-acc"></dd>
+        <dt>Total time</dt><dd id="final-time"></dd>
+      </dl>
+      <ul id="final-games"></ul>
+      <p id="final-note"></p>
+      <button id="retry-save" class="hidden">Try saving again</button>
+    </div>
+  </div>
 
   <!-- bottom-left: help -->
   <section id="help" class="panel">
@@ -58,7 +105,7 @@
       <tr><td><kbd>Q</kbd> <kbd>E</kbd></td><td>rotate gripper</td></tr>
       <tr><td><kbd>Space</kbd></td><td>close / open gripper</td></tr>
       <tr><td><kbd>Shift</kbd></td><td>hold for slow, precise moves</td></tr>
-      <tr><td><kbd>Enter</kbd></td><td>finish the round</td></tr>
+      <tr><td><kbd>Enter</kbd></td><td>practice: start the scored games</td></tr>
       <tr><td><kbd>H</kbd> <kbd>C</kbd></td><td>gripper home / reset camera</td></tr>
       <tr><td>✋ open hand</td><td>move: left/right, up/down, toward/away from the screen</td></tr>
       <tr><td>✊ fist</td><td>pause: move your hand without moving the robot</td></tr>

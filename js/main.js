@@ -5,6 +5,8 @@ import { Arena, COLORS, loadModel } from './arena.js';
 import { Game, TIME_LIMIT } from './game.js';
 import { SceneView } from './render.js';
 import { HandControl, HandTracker, drawPreview } from './hand.js';
+import { Session } from './session.js';
+import { backendEnabled } from './backend.js';
 
 const SPEED = 0.25, SLOW = 0.3, YAW_SPEED = 1.5;      // m/s, factor with SHIFT, rad/s
 const $ = (id) => document.getElementById(id);
@@ -29,7 +31,34 @@ async function boot() {
   const handCtrl = new HandControl();
   let tracker = null, handOn = false, showNumbers = false;
   let helpPinned = false;                              // F1 keeps the full help open while playing
-  window.app = { mj, arena, game, view, held, handCtrl, fakeHand: undefined };   // handy for debugging in the console
+  const session = new Session(game, () => updatePhase(session, game));
+  window.app = { mj, arena, game, view, held, handCtrl, session, fakeHand: undefined };   // handy for debugging
+
+  // ---------------------------------------------- registration form
+  $('local-note').classList.toggle('hidden', backendEnabled());
+  $('reg-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const player = { name: String(f.get('name')).trim(), email: String(f.get('email')).trim(),
+                     consent: f.get('consent') === 'on' && f.get('camera') === 'on', control: f.get('control') };
+    $('reg-btn').disabled = true; $('reg-error').textContent = '';
+    try {
+      await session.register(player);
+      if (player.control === 'hand' && !handOn) $('hand-btn').click();
+    } catch (err) {
+      $('reg-error').textContent = err.message;
+    } finally {
+      $('reg-btn').disabled = false;
+    }
+  });
+  $('start-scored').addEventListener('click', () => session.startScored());
+  $('next-btn').addEventListener('click', () => session.next());
+  $('finish-btn').addEventListener('click', () => {
+    if (confirm('Finish this game now? Cubes already placed still count.')) game.finish('player');
+  });
+  $('retry-save').addEventListener('click', () => session.submit());
+  window.addEventListener('beforeunload', (e) => { if (session.phase === 'scored' || session.phase === 'submitting') e.preventDefault(); });
+  updatePhase(session, game);
 
   // ---------------------------------------------- hand tracking (optional, the keyboard always works)
   $('hand-btn').addEventListener('click', async () => {
@@ -57,16 +86,17 @@ async function boot() {
   // ---------------------------------------------- keyboard
   const STOP_SCROLL = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space']);
   window.addEventListener('keydown', (e) => {
+    if (e.target.closest && e.target.closest('form')) return;      // typing in the registration form
     if (STOP_SCROLL.has(e.code)) e.preventDefault();
     if (e.repeat) return;
     held.add(e.code);
-    const playing = game.state !== 'done';
+    const playing = session.playing && game.state !== 'done';
     switch (e.code) {
       case 'Space': if (playing) { arena.setGripper(!arena.closed); game.onGrip(); } break;
       case 'KeyH': if (playing) { arena.setTarget(arena.homePos, 0); game.onInput(); } break;
-      case 'Enter': game.finish('player'); break;
-      case 'KeyN': game.newRound(); break;
-      case 'KeyR': game.newRound(game.seed); break;
+      case 'Enter': if (session.phase === 'practice') session.startScored(); break;
+      case 'KeyN': if (session.phase === 'practice') session.newPractice(); else session.next(); break;
+      case 'KeyR': session.newPractice(true); break;
       case 'KeyC': view.resetCamera(); break;
       case 'KeyD': showNumbers = !showNumbers; break;
       case 'F1': e.preventDefault(); helpPinned = !$('help').classList.toggle('compact'); break;
@@ -95,20 +125,21 @@ async function boot() {
     accum = Math.min(accum + dt, 0.1);                   // never catch up more than 0.1 s
     if (window.app.paused) accum = 0;                   // tests can pause the live loop
     while (accum >= arena.controlDt) {
-      if (game.state !== 'done') {
+      if (session.playing && game.state !== 'done') {
         const { vel, yawRate } = keyVelocity();
         if (vel.some((x) => x !== 0) || yawRate) game.onInput();
         const s = arena.controlDt;
         arena.setTarget(arena.target.map((x, i) => x + vel[i] * s), arena.yaw + yawRate * s);
       }
       const sample = window.app.fakeHand !== undefined ? window.app.fakeHand : (handOn ? tracker.sample : undefined);
-      if (sample !== undefined) handCtrl.update(sample, now / 1000, arena, view.planeAxes(), game, tracker?.aspect);
+      if (sample !== undefined && session.playing) handCtrl.update(sample, now / 1000, arena, view.planeAxes(), game, tracker?.aspect);
       arena.step();
       game.update();
       accum -= arena.controlDt;
     }
+    session.update();
     view.render(arena.data);
-    updateHud(arena, game, fps);
+    updateHud(arena, game, fps, session);
     if (handOn) {
       drawPreview($('cam'), $('video'), tracker.sample, handCtrl, showNumbers);
       $('fps').textContent += ` · camera ${tracker.fps.toFixed(0)} fps`;
@@ -121,12 +152,12 @@ async function boot() {
 }
 
 // ---------------------------------------------- on-screen info
-function updateHud(arena, game, fps) {
+function updateHud(arena, game, fps, session) {
   const st = game.cubeStatus();
   const clock = { waiting: 'move to start', running: `${game.elapsed().toFixed(1)} / ${TIME_LIMIT} s`,
                   done: `${game.elapsed().toFixed(1)} s (finished)` }[game.state];
   const t = arena.target;
-  $('round').textContent = game.round;
+  $('round').textContent = session.label || '–';
   $('clock').textContent = clock;
   $('cubes').innerHTML = COLORS.map((c) => {
     const s = st[c], cls = s.correct ? 'ok' : s.wrongZone ? 'bad' : 'todo';
@@ -149,9 +180,37 @@ function updateHud(arena, game, fps) {
         c.correct ? `in zone, ${c.distance_cm.toFixed(1)} cm off centre` : c.in_wrong_zone ? 'in the wrong zone'
           : c.off_table ? 'fell off the table' : 'not placed'}</li>`).join('');
     }
+    const scored = session.phase === 'scored';
+    $('result-keys').classList.toggle('hidden', scored);
+    $('next-btn').classList.toggle('hidden', !scored);
+    $('next-btn').textContent = session.isLastRound ? 'Save my results' : 'Next game';
     panel.classList.remove('hidden');
   } else {
     panel.classList.add('hidden');
+  }
+}
+
+// ---------------------------------------------- screens for each phase
+function updatePhase(session, game) {
+  const p = session.phase;
+  $('register').classList.toggle('hidden', p !== 'register');
+  $('banner').classList.toggle('hidden', !session.playing);
+  $('banner-text').textContent = session.label;
+  $('start-scored').classList.toggle('hidden', p !== 'practice');
+  $('finish-btn').classList.toggle('hidden', p !== 'scored');
+  $('final').classList.toggle('hidden', !['submitting', 'finished', 'error'].includes(p));
+  if (['submitting', 'finished', 'error'].includes(p)) {
+    const s = session.summary;
+    $('final-title').textContent = { submitting: 'Saving your results...', finished: 'Thank you!', error: 'Saving failed' }[p];
+    $('final-score').textContent = s.score.toFixed(1);
+    $('final-acc').textContent = `${s.accuracy.toFixed(1)} %`;
+    $('final-time').textContent = `${s.seconds.toFixed(1)} s`;
+    $('final-games').innerHTML = session.results.map((r) =>
+      `<li>Game ${r.game}: <b>${r.score.toFixed(1)}</b> points · ${r.accuracy_pct.toFixed(1)} % · ${r.seconds.toFixed(1)} s</li>`).join('');
+    $('final-note').textContent = p === 'finished'
+      ? (session.attempt.local ? 'Local test mode: results were NOT saved.' : 'Your results have been saved. You can close this tab.')
+      : p === 'error' ? session.error + ' Please keep this tab open and try again.' : '';
+    $('retry-save').classList.toggle('hidden', p !== 'error');
   }
 }
 
