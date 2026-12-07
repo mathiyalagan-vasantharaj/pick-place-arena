@@ -41,3 +41,10 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; margin-right: 2p
 #help #help-short { display: none; }
 #help.compact #help-short { display: block; }
 #help.compact #help-full { display: none; }
+
+#hand-btn { margin-top: 10px; width: 100%; padding: 8px 12px; border: 0; border-radius: 8px; cursor: pointer;
+  background: #3a78ff; color: #fff; font: 600 14px system-ui, sans-serif; }
+#hand-btn:hover { background: #2f66e0; } #hand-btn:disabled { opacity: 0.6; cursor: wait; }
+.small-note { margin: 6px 0 0; font-size: 12px; color: #9fb1c3; }
+#hand-msg:empty { display: none; }
+#cam { right: 14px; bottom: 48px; padding: 0; width: 320px; height: 240px; overflow: hidden; }

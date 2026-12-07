@@ -4,6 +4,7 @@ import loadMujoco from '../vendor/mujoco.js';
 import { Arena, COLORS, loadModel } from './arena.js';
 import { Game, TIME_LIMIT } from './game.js';
 import { SceneView } from './render.js';
+import { HandControl, HandTracker, drawPreview } from './hand.js';
 
 const SPEED = 0.25, SLOW = 0.3, YAW_SPEED = 1.5;      // m/s, factor with SHIFT, rad/s
 const $ = (id) => document.getElementById(id);
@@ -25,8 +26,33 @@ async function boot() {
   const game = new Game(arena);
   const view = new SceneView($('view'), model);
   const held = new Set();
+  const handCtrl = new HandControl();
+  let tracker = null, handOn = false, showNumbers = false;
   let helpPinned = false;                              // F1 keeps the full help open while playing
-  window.app = { mj, arena, game, view, held };        // handy for debugging in the browser console
+  window.app = { mj, arena, game, view, held, handCtrl, fakeHand: undefined };   // handy for debugging in the console
+
+  // ---------------------------------------------- hand tracking (optional, the keyboard always works)
+  $('hand-btn').addEventListener('click', async () => {
+    if (handOn) { tracker.stop(); tracker = null; handOn = false; showHandUi(false); return; }
+    $('hand-btn').disabled = true;
+    $('hand-msg').textContent = 'Starting camera and hand tracking...';
+    try {
+      tracker = new HandTracker($('video'));
+      await tracker.start();
+      handOn = true; showHandUi(true);
+      $('hand-msg').textContent = '';
+    } catch (err) {
+      console.error(err);
+      tracker?.stop(); tracker = null;
+      $('hand-msg').textContent = 'Hand tracking could not start: ' + (err?.message ?? err);
+    } finally {
+      $('hand-btn').disabled = false;
+    }
+  });
+  function showHandUi(on) {
+    $('cam').classList.toggle('hidden', !on);
+    $('hand-btn').textContent = on ? 'Turn hand control off' : 'Use hand control (webcam)';
+  }
 
   // ---------------------------------------------- keyboard
   const STOP_SCROLL = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space']);
@@ -42,6 +68,7 @@ async function boot() {
       case 'KeyN': game.newRound(); break;
       case 'KeyR': game.newRound(game.seed); break;
       case 'KeyC': view.resetCamera(); break;
+      case 'KeyD': showNumbers = !showNumbers; break;
       case 'F1': e.preventDefault(); helpPinned = !$('help').classList.toggle('compact'); break;
     }
   });
@@ -63,6 +90,7 @@ async function boot() {
   let last = performance.now(), accum = 0, fps = 60;
   function frame(now) {
     const dt = (now - last) / 1000; last = now;
+    if (handOn) tracker.poll(now);
     fps = 0.95 * fps + 0.05 / Math.max(dt, 1e-3);
     accum = Math.min(accum + dt, 0.1);                   // never catch up more than 0.1 s
     if (window.app.paused) accum = 0;                   // tests can pause the live loop
@@ -73,12 +101,18 @@ async function boot() {
         const s = arena.controlDt;
         arena.setTarget(arena.target.map((x, i) => x + vel[i] * s), arena.yaw + yawRate * s);
       }
+      const sample = window.app.fakeHand !== undefined ? window.app.fakeHand : (handOn ? tracker.sample : undefined);
+      if (sample !== undefined) handCtrl.update(sample, now / 1000, arena, view.planeAxes(), game, tracker?.aspect);
       arena.step();
       game.update();
       accum -= arena.controlDt;
     }
     view.render(arena.data);
     updateHud(arena, game, fps);
+    if (handOn) {
+      drawPreview($('cam'), $('video'), tracker.sample, handCtrl, showNumbers);
+      $('fps').textContent += ` · camera ${tracker.fps.toFixed(0)} fps`;
+    }
     if (!helpPinned) $('help').classList.toggle('compact', game.state === 'running');
     requestAnimationFrame(frame);
   }

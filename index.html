@@ -27,7 +27,14 @@
       <dt>Target</dt><dd id="target" class="mono"></dd>
     </dl>
     <p class="task">Put each cube in the zone of its color. Faster and more centred = more points.</p>
+    <button id="hand-btn">Use hand control (webcam)</button>
+    <p id="hand-msg" class="small-note"></p>
+    <p class="small-note">The camera picture is processed only in this browser. No video is recorded or sent anywhere.</p>
   </section>
+
+  <!-- webcam preview with hand skeleton and the box your hand should stay in -->
+  <video id="video" playsinline muted class="hidden"></video>
+  <canvas id="cam" width="320" height="240" class="panel hidden"></canvas>
 
   <!-- top-right: results after a round -->
   <section id="result" class="panel hidden">
@@ -53,6 +60,10 @@
       <tr><td><kbd>Shift</kbd></td><td>hold for slow, precise moves</td></tr>
       <tr><td><kbd>Enter</kbd></td><td>finish the round</td></tr>
       <tr><td><kbd>H</kbd> <kbd>C</kbd></td><td>gripper home / reset camera</td></tr>
+      <tr><td>✋ open hand</td><td>move: left/right, up/down, toward/away from the screen</td></tr>
+      <tr><td>✊ fist</td><td>pause: move your hand without moving the robot</td></tr>
+      <tr><td>🤏 pinch</td><td>close / open gripper (robot holds still while pinched)</td></tr>
+      <tr><td><kbd>D</kbd></td><td>show hand numbers on the camera preview</td></tr>
       <tr><td>Mouse</td><td>drag = orbit, right-drag = pan, wheel = zoom</td></tr>
       <tr><td><kbd>F1</kbd></td><td>show / hide this help</td></tr>
     </table>
