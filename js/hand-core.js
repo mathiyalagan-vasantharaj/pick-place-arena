@@ -30,8 +30,9 @@ export class HandControl {
     if (g.toggle && playing) { arena.setGripper(!arena.closed); game.onGrip(); }
 
     const out = this.mapper.update(g.state === 'open' && playing, f, arena.target, axes, t);
-    if (out) {
-      const moved = Math.hypot(...out.map((v, i) => v - arena.target[i])) > 1e-3;
+    const movedEnough = out && Math.hypot(...out.map((v, i) => v - arena.target[i])) > 1e-3;
+    if (out && (movedEnough || game.state === 'running')) {   // tiny jitter must not move the robot before the clock starts
+      const moved = movedEnough;
       arena.setTarget(out, arena.yaw);
       this.mapper.lastCmd = arena.target.slice();        // remember what was really applied (after limits)
       if (moved) game.onInput();

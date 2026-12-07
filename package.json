@@ -1,0 +1,13 @@
+{
+  "name": "pick-place-arena",
+  "private": true,
+  "type": "module",
+  "description": "Teleoperate a Franka Panda in the browser. This file is only for the Node score checker (verify/).",
+  "scripts": {
+    "verify": "node verify/verify.mjs",
+    "verify:all": "node verify/verify.mjs --all"
+  },
+  "dependencies": {
+    "@mujoco/mujoco": "4.1.0"
+  }
+}

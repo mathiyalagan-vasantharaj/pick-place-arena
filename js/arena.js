@@ -29,6 +29,7 @@ export async function loadModel(mj, fileList, getFile) {
 
 // ---------------------------------------------------------------- small linear algebra helpers
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const quantize = (v) => Math.round(v * 1e5) / 1e5;
 const rotz = (a) => [Math.cos(a), -Math.sin(a), 0, Math.sin(a), Math.cos(a), 0, 0, 0, 1];   // row-major 3x3
 function matmul3(A, B) {
   const C = new Array(9).fill(0);
@@ -102,8 +103,9 @@ export class Arena {
 
   // ---------------------------------------------- commands
   setTarget(pos, yaw) {
-    this.target = pos.map((v, i) => clamp(v, WS_LO[i], WS_HI[i]));
-    this.yaw = clamp(yaw, -Math.PI / 2, Math.PI / 2);
+    // rounded to 0.01 mm / 0.00001 rad, so the logged commands replay the round exactly (score check, Step 7)
+    this.target = pos.map((v, i) => quantize(clamp(v, WS_LO[i], WS_HI[i])));
+    this.yaw = quantize(clamp(yaw, -Math.PI / 2, Math.PI / 2));
     this._showTarget();
   }
 

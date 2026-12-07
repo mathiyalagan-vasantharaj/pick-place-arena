@@ -59,7 +59,8 @@ export class Game {
     this.grips = 0;
     this.settledSince = null;
     this.result = null;
-    this.log = [];                    // every control tick: target, yaw, gripper (for replay checks later)
+    this.log = [];                    // every control tick while running: target, yaw, gripper (for replay checks)
+    this.idleTicks = 0;               // ticks before the first input (the robot just waits)
   }
 
   // ---------------------------------------------- events from the player
@@ -77,9 +78,10 @@ export class Game {
 
   /** Call once per control tick, after arena.step(). */
   update() {
+    if (this.state === 'waiting') { this.idleTicks += 1; return; }
     if (this.state !== 'running') return;
     const a = this.arena;
-    this.log.push([...a.target.map((v) => +v.toFixed(5)), +a.yaw.toFixed(5), a.closed ? 1 : 0]);
+    this.log.push([...a.target, a.yaw, a.closed ? 1 : 0]);
     if (this.elapsed() >= TIME_LIMIT) { this.finish('time'); return; }
     const st = this.cubeStatus();
     const allCorrect = COLORS.every((c) => st[c].correct);
@@ -124,6 +126,7 @@ export class Game {
     const accuracy_pct = Math.round(1000 * cubes.reduce((s, c) => s + c.accuracy, 0) / cubes.length) / 10;
     const seconds = Math.round(100 * this.elapsed()) / 100;
     return { round: this.round, seed: this.seed, seconds, finished_by: how, accuracy_pct,
-             score: roundScore(accuracy_pct, seconds), grips: this.grips, cubes };
+             score: roundScore(accuracy_pct, seconds), grips: this.grips, cubes,
+             idle_ticks: this.idleTicks, ticks: this.log.length };
   }
 }
