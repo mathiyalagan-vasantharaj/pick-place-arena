@@ -2,7 +2,7 @@
 
 Teleoperate a **Franka Emika Panda** robot arm in your browser with your **hand (webcam)** or **keyboard**, and sort three colored cubes into their matching zones. Scored on **accuracy** and **time**.
 
-**▶ Play:** https://github.com/mathiyalagan-vasantharaj  (Chrome or Edge recommended)
+**▶ Play:** https://mathiyalagan-vasantharaj.github.io/pick-place-arena/  (Chrome or Edge recommended)
 
 ## How it works
 
