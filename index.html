@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pick-Place Arena</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    { "imports": {
+        "three": "./vendor/three/three.module.js",
+        "three/addons/": "./vendor/three/addons/"
+    } }
+  </script>
+</head>
+<body>
+  <canvas id="view"></canvas>
+
+  <!-- top-left: live status -->
+  <section id="hud" class="panel">
+    <div class="title">Pick-Place Arena</div>
+    <dl>
+      <dt>Round</dt><dd id="round">1</dd>
+      <dt>Time</dt><dd id="clock">move to start</dd>
+      <dt>Cubes</dt><dd id="cubes"></dd>
+      <dt>Gripper</dt><dd id="gripper">open</dd>
+      <dt>Target</dt><dd id="target" class="mono"></dd>
+    </dl>
+    <p class="task">Put each cube in the zone of its color. Faster and more centred = more points.</p>
+  </section>
+
+  <!-- top-right: results after a round -->
+  <section id="result" class="panel hidden">
+    <div class="title">Round finished <small id="r-how"></small></div>
+    <dl>
+      <dt>Time</dt><dd id="r-time"></dd>
+      <dt>Accuracy</dt><dd id="r-acc"></dd>
+      <dt>Score</dt><dd><b id="r-score"></b> / 100</dd>
+    </dl>
+    <ul id="r-cubes"></ul>
+    <p class="keys"><kbd>N</kbd> next round &nbsp; <kbd>R</kbd> retry this layout</p>
+  </section>
+
+  <!-- bottom-left: help -->
+  <section id="help" class="panel">
+    <div id="help-short">Controls: <kbd>F1</kbd></div>
+    <div id="help-full">
+    <table>
+      <tr><td><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd></td><td>move on the table (follows the camera)</td></tr>
+      <tr><td><kbd>W</kbd> <kbd>S</kbd></td><td>up / down</td></tr>
+      <tr><td><kbd>Q</kbd> <kbd>E</kbd></td><td>rotate gripper</td></tr>
+      <tr><td><kbd>Space</kbd></td><td>close / open gripper</td></tr>
+      <tr><td><kbd>Shift</kbd></td><td>hold for slow, precise moves</td></tr>
+      <tr><td><kbd>Enter</kbd></td><td>finish the round</td></tr>
+      <tr><td><kbd>H</kbd> <kbd>C</kbd></td><td>gripper home / reset camera</td></tr>
+      <tr><td>Mouse</td><td>drag = orbit, right-drag = pan, wheel = zoom</td></tr>
+      <tr><td><kbd>F1</kbd></td><td>show / hide this help</td></tr>
+    </table>
+    </div>
+  </section>
+
+  <div id="fps" class="panel small"></div>
+
+  <div id="loading"><div class="spinner"></div><div id="loading-text">Loading...</div></div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
