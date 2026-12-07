@@ -12,6 +12,9 @@ export class HandControl {
     this.feats = null;
   }
 
+  /** Use thresholds learned by the calibration (see calibration.js). */
+  setConfig(cfg) { this.engine = new GestureEngine(cfg); }
+
   /** One control tick. sample may be null (no hand). Moves the arena target, toggles the gripper on pinch. */
   update(sample, t, arena, axes, game, aspect = 4 / 3) {
     let f = null;

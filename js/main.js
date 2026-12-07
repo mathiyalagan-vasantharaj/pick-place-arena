@@ -2,11 +2,13 @@
 
 import loadMujoco from '../vendor/mujoco.js';
 import { Arena, COLORS, loadModel } from './arena.js';
-import { Game, TIME_LIMIT } from './game.js';
+import { Game, SOURCE, TIME_LIMIT } from './game.js';
 import { SceneView } from './render.js';
 import { HandControl, HandTracker, drawPreview } from './hand.js';
 import { Session } from './session.js';
 import { backendEnabled } from './backend.js';
+import { Calibration, brightnessOf } from './calibration.js';
+import { boxStatus, features } from './gestures.js';
 
 const SPEED = 0.25, SLOW = 0.3, YAW_SPEED = 1.5;      // m/s, factor with SHIFT, rad/s
 const $ = (id) => document.getElementById(id);
@@ -30,17 +32,23 @@ async function boot() {
   const held = new Set();
   const handCtrl = new HandControl();
   let tracker = null, handOn = false, showNumbers = false;
+  let calib = null;                                   // running hand calibration, or null
+  let keyGrip = false;                                // SPACE pressed since the last tick (for the per-tick source log)
   let helpPinned = false;                              // F1 keeps the full help open while playing
   const session = new Session(game, () => updatePhase(session, game));
   window.app = { mj, arena, game, view, held, handCtrl, session, fakeHand: undefined };   // handy for debugging
 
   // ---------------------------------------------- registration form
   $('local-note').classList.toggle('hidden', backendEnabled());
+  const chromium = navigator.userAgentData?.brands?.some((b) => /Chromium|Chrome|Edge/.test(b.brand));
+  const mobile = navigator.userAgentData?.mobile ?? /Mobi|Android|iPhone/.test(navigator.userAgent);
+  $('browser-note').classList.toggle('hidden', Boolean(chromium && !mobile));
   $('reg-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
     const player = { name: String(f.get('name')).trim(), email: String(f.get('email')).trim(),
-                     consent: f.get('consent') === 'on' && f.get('camera') === 'on', control: f.get('control') };
+                     consent: f.get('consent') === 'on' && f.get('camera') === 'on', control: f.get('control'),
+                     datasetConsent: f.get('dataset') === 'on' };
     $('reg-btn').disabled = true; $('reg-error').textContent = '';
     try {
       await session.register(player);
@@ -52,11 +60,39 @@ async function boot() {
     }
   });
   $('start-scored').addEventListener('click', () => session.startScored());
+  $('extra-btn').addEventListener('click', () => session.startExtra());
+  $('stop-extra').addEventListener('click', () => session.stopExtra());
+  for (const b of document.querySelectorAll('[data-view]')) b.addEventListener('click', () => setView(b.dataset.view));
+  function setView(v) {
+    if (v === 'default') view.resetCamera(); else if (v === 'gripper') view.inset.on = !view.inset.on; else view.viewFrom(v);
+    $('view-gripper').classList.toggle('on', view.inset.on);
+  }
   $('next-btn').addEventListener('click', () => session.next());
   $('finish-btn').addEventListener('click', () => {
     if (confirm('Finish this game now? Cubes already placed still count.')) game.finish('player');
   });
   $('retry-save').addEventListener('click', () => session.submit());
+
+  // ---------------------------------------------- optional review after the games
+  const review = { difficulty: 0, fun: 0 };
+  for (const group of document.querySelectorAll('.stars')) {
+    const key = group.dataset.key;
+    group.innerHTML = [1, 2, 3, 4, 5].map((n) => `<button type="button" data-n="${n}" aria-label="${n} of 5">★</button>`).join('');
+    group.addEventListener('click', (e) => {
+      const n = Number(e.target.dataset.n); if (!n) return;
+      review[key] = n;
+      group.querySelectorAll('button').forEach((b) => b.classList.toggle('on', Number(b.dataset.n) <= n));
+    });
+  }
+  $('fb-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('fb-send').disabled = true;
+    const comment = $('fb-comment').value.trim().slice(0, 1500);
+    const empty = !review.difficulty && !review.fun && !comment;
+    await session.feedback(empty ? null : { difficulty: review.difficulty || null, fun: review.fun || null, comment });
+    $('fb-send').disabled = false;
+  });
+  $('fb-skip').addEventListener('click', () => session.feedback(null));
   window.addEventListener('beforeunload', (e) => { if (session.phase === 'scored' || session.phase === 'submitting') e.preventDefault(); });
   updatePhase(session, game);
 
@@ -70,6 +106,7 @@ async function boot() {
       await tracker.start();
       handOn = true; showHandUi(true);
       $('hand-msg').textContent = '';
+      startCalibration();
     } catch (err) {
       console.error(err);
       tracker?.stop(); tracker = null;
@@ -78,9 +115,39 @@ async function boot() {
       $('hand-btn').disabled = false;
     }
   });
+  // ---------------------------------------------- hand calibration (learns this person's open / fist / pinch)
+  function startCalibration() { calib = new Calibration(); $('calib').classList.remove('hidden'); }
+  function endCalibration(cfg, measured) {
+    if (cfg) handCtrl.setConfig(cfg);
+    session.calibration = cfg ? { measured, pinchOn: cfg.pinchOn, pinchOff: cfg.pinchOff, fistOn: cfg.fistOn, fistOff: cfg.fistOff } : 'default';
+    session.controlUsed = 'hand';
+    calib = null;
+    $('calib').classList.add('hidden');
+  }
+  $('calib-skip').addEventListener('click', () => endCalibration(null));
+  $('calib-done').addEventListener('click', () => calib?.done && endCalibration(calib.result, calib.measured));
+  $('calib-keyboard').addEventListener('click', () => { calib = null; $('calib').classList.add('hidden'); if (handOn) $('hand-btn').click(); });
+  $('recalib-btn').addEventListener('click', () => handOn && startCalibration());
+  function drawCalibration(now) {
+    const sample = window.app.fakeHand !== undefined ? window.app.fakeHand : tracker.sample;
+    calib.update(sample, now / 1000, window.app.fakeHand !== undefined ? 30 : tracker.fps, brightnessOf($('video')), tracker.aspect);
+    const f = sample ? features(sample.img, sample.world, tracker.aspect) : null;
+    const view = { last: { state: f ? 'calib' : 'none', box: f ? boxStatus(f.palm) : 'out' }, feats: f };
+    drawPreview($('calib-cam'), $('video'), sample, view, true);
+    $('calib-title').textContent = calib.title;
+    $('calib-text').textContent = calib.message;
+    $('calib-warn').textContent = calib.warning;
+    $('calib-bar').style.width = `${Math.round(100 * (calib.done ? 1 : calib.progress))}%`;
+    $('calib-done').classList.toggle('hidden', !calib.done);
+  }
+
+  // test hook (automated browser tests have no real camera): pretend the camera started
+  window.app.testHand = () => { tracker = { poll() {}, sample: null, fps: 30, aspect: 4 / 3, stop() {} }; handOn = true; showHandUi(true); startCalibration(); };
+
   function showHandUi(on) {
     $('cam').classList.toggle('hidden', !on);
     $('hand-btn').textContent = on ? 'Turn hand control off' : 'Use hand control (webcam)';
+    $('recalib-btn').classList.toggle('hidden', !on);
   }
 
   // ---------------------------------------------- keyboard
@@ -92,12 +159,15 @@ async function boot() {
     held.add(e.code);
     const playing = session.playing && game.state !== 'done';
     switch (e.code) {
-      case 'Space': if (playing) { arena.setGripper(!arena.closed); game.onGrip(); } break;
+      case 'Space': if (playing) { arena.setGripper(!arena.closed); game.onGrip(); keyGrip = true; } break;
       case 'KeyH': if (playing) { arena.setTarget(arena.homePos, 0); game.onInput(); } break;
       case 'Enter': if (session.phase === 'practice') session.startScored(); break;
       case 'KeyN': if (session.phase === 'practice') session.newPractice(); else session.next(); break;
       case 'KeyR': session.newPractice(true); break;
-      case 'KeyC': view.resetCamera(); break;
+      case 'KeyC': case 'Digit1': setView('default'); break;
+      case 'Digit2': setView('cam_top'); break;
+      case 'Digit3': setView('cam_side'); break;
+      case 'KeyV': setView('gripper'); break;
       case 'KeyD': showNumbers = !showNumbers; break;
       case 'F1': e.preventDefault(); helpPinned = !$('help').classList.toggle('compact'); break;
     }
@@ -125,21 +195,29 @@ async function boot() {
     accum = Math.min(accum + dt, 0.1);                   // never catch up more than 0.1 s
     if (window.app.paused) accum = 0;                   // tests can pause the live loop
     while (accum >= arena.controlDt) {
+      let src = keyGrip ? SOURCE.keyboard : SOURCE.none;
+      keyGrip = false;
       if (session.playing && game.state !== 'done') {
         const { vel, yawRate } = keyVelocity();
-        if (vel.some((x) => x !== 0) || yawRate) game.onInput();
+        if (vel.some((x) => x !== 0) || yawRate) { game.onInput(); src = SOURCE.keyboard; }
         const s = arena.controlDt;
         arena.setTarget(arena.target.map((x, i) => x + vel[i] * s), arena.yaw + yawRate * s);
       }
       const sample = window.app.fakeHand !== undefined ? window.app.fakeHand : (handOn ? tracker.sample : undefined);
-      if (sample !== undefined && session.playing) handCtrl.update(sample, now / 1000, arena, view.planeAxes(), game, tracker?.aspect);
+      if (sample !== undefined && session.playing && !calib) {
+        const before = arena.target.join(), wasClosed = arena.closed;
+        handCtrl.update(sample, now / 1000, arena, view.planeAxes(), game, tracker?.aspect);
+        if (arena.target.join() !== before || arena.closed !== wasClosed) src = SOURCE.hand;
+      }
       arena.step();
-      game.update();
+      game.update(src);
       accum -= arena.controlDt;
     }
-    session.update();
+    session.update(fps, handOn ? tracker.fps : null);
+    updateHelpers(arena, game, view, session);
     view.render(arena.data);
     updateHud(arena, game, fps, session);
+    if (handOn && calib) drawCalibration(now);
     if (handOn) {
       drawPreview($('cam'), $('video'), tracker.sample, handCtrl, showNumbers);
       $('fps').textContent += ` · camera ${tracker.fps.toFixed(0)} fps`;
@@ -149,6 +227,22 @@ async function boot() {
   }
   $('loading').classList.add('hidden');
   requestAnimationFrame(frame);
+}
+
+// ---------------------------------------------- 3D helpers: height line, grab-ready ring, order numbers
+function graspReady(arena) {
+  if (arena.closed) return false;
+  const tcp = arena.tcpPos;
+  return tcp[2] < 0.035 && COLORS.some((c) => { const p = arena.cubePos(c); return Math.hypot(p[0] - tcp[0], p[1] - tcp[1]) < 0.02; });
+}
+
+function updateHelpers(arena, game, view, session) {
+  view.setTargetHelpers(arena.target, graspReady(arena));
+  const show = session.playing && game.task === 'sequence';
+  const placed = game.placedOrder(), next = game.nextInOrder();
+  view.setZoneLabels(show ? game.order.map((c, i) => ({
+    color: c, text: String(i + 1), pos: arena.zonePos(c),
+    state: placed[i] === c ? 'done' : c === next ? 'next' : 'todo' })) : []);
 }
 
 // ---------------------------------------------- on-screen info
@@ -164,6 +258,16 @@ function updateHud(arena, game, fps, session) {
     return `<span class="chip ${c} ${cls}">${c} ${s.correct ? '✓' : s.wrongZone ? '✗' : '–'}</span>`;
   }).join(' ');
   $('gripper').textContent = `${arena.closed ? 'CLOSED' : 'open'} · yaw ${(arena.yaw * 180 / Math.PI).toFixed(0)}°`;
+  $('ready').classList.toggle('hidden', !(session.playing && game.state !== 'done' && graspReady(arena)));
+  $('task-text').textContent = game.instruction;
+  const seq = game.task === 'sequence';
+  $('order-row').classList.toggle('hidden', !seq);
+  $('order-dd').classList.toggle('hidden', !seq);
+  if (seq) {
+    const placed = game.placedOrder(), next = game.nextInOrder();
+    $('order-dd').innerHTML = game.order.map((c, i) => `<span class="chip ${c} ${placed[i] === c ? 'ok' : c === next ? 'next' : 'todo'}">${
+      i + 1}. ${c}${placed[i] === c ? ' ✓' : ''}</span>`).join(' ');
+  }
   $('target').textContent = `x ${t[0].toFixed(3)}  y ${t[1].toFixed(3)}  z ${t[2].toFixed(3)} m`;
   $('fps').textContent = `${fps.toFixed(0)} fps`;
 
@@ -177,13 +281,14 @@ function updateHud(arena, game, fps, session) {
       $('r-acc').textContent = `${r.accuracy_pct.toFixed(1)} %`;
       $('r-score').textContent = `${r.score.toFixed(1)}`;
       $('r-cubes').innerHTML = r.cubes.map((c) => `<li><span class="chip ${c.color}">${c.color}</span> ${
-        c.correct ? `in zone, ${c.distance_cm.toFixed(1)} cm off centre` : c.in_wrong_zone ? 'in the wrong zone'
-          : c.off_table ? 'fell off the table' : 'not placed'}</li>`).join('');
+        c.correct ? `in zone, ${c.distance_cm.toFixed(1)} cm off centre${c.in_order === false ? ' · <b class="warn">out of order (½ points)</b>' : ''}`
+          : c.in_wrong_zone ? 'in the wrong zone' : c.off_table ? 'fell off the table' : 'not placed'}</li>`).join('');
     }
     const scored = session.phase === 'scored';
-    $('result-keys').classList.toggle('hidden', scored);
-    $('next-btn').classList.toggle('hidden', !scored);
-    $('next-btn').textContent = session.isLastRound ? 'Save my results' : 'Next game';
+    $('result-keys').classList.toggle('hidden', scored || session.phase === 'extra');
+    const extra = session.phase === 'extra';
+    $('next-btn').classList.toggle('hidden', !scored && !extra);
+    $('next-btn').textContent = extra ? 'Next bonus round' : session.isLastRound ? 'Save my results' : 'Next game';
     panel.classList.remove('hidden');
   } else {
     panel.classList.add('hidden');
@@ -197,7 +302,11 @@ function updatePhase(session, game) {
   $('banner').classList.toggle('hidden', !session.playing);
   $('banner-text').textContent = session.label;
   $('start-scored').classList.toggle('hidden', p !== 'practice');
+  $('stop-extra').classList.toggle('hidden', p !== 'extra');
+  $('extra-btn').classList.toggle('hidden', p !== 'finished' || session.attempt?.local);
+  $('episodes-note').textContent = session.episodesSaved ? `Rounds stored for the robot-learning dataset: ${session.episodesSaved}` : '';
   $('finish-btn').classList.toggle('hidden', p !== 'scored');
+  $('feedback').classList.toggle('hidden', p !== 'feedback');
   $('final').classList.toggle('hidden', !['submitting', 'finished', 'error'].includes(p));
   if (['submitting', 'finished', 'error'].includes(p)) {
     const s = session.summary;
@@ -206,7 +315,8 @@ function updatePhase(session, game) {
     $('final-acc').textContent = `${s.accuracy.toFixed(1)} %`;
     $('final-time').textContent = `${s.seconds.toFixed(1)} s`;
     $('final-games').innerHTML = session.results.map((r) =>
-      `<li>Game ${r.game}: <b>${r.score.toFixed(1)}</b> points · ${r.accuracy_pct.toFixed(1)} % · ${r.seconds.toFixed(1)} s</li>`).join('');
+      `<li>Game ${r.game} (${r.task === 'sequence' ? 'in order' : 'sort'}): <b>${r.score.toFixed(1)}</b> points · ${
+        r.accuracy_pct.toFixed(1)} % · ${r.seconds.toFixed(1)} s</li>`).join('');
     $('final-note').textContent = p === 'finished'
       ? (session.attempt.local ? 'Local test mode: results were NOT saved.' : 'Your results have been saved. You can close this tab.')
       : p === 'error' ? session.error + ' Please keep this tab open and try again.' : '';

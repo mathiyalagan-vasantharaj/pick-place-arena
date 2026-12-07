@@ -26,6 +26,12 @@
 
     <geom name="floor" type="plane" pos="0 0 -0.75" size="0 0 0.05" material="floor_mat"/>
 
+    <!-- Fixed cameras: view presets in the game (keys 1-3) and image sources for the training dataset.
+         The wrist camera (cam_wrist) is mounted on the Franka Hand in franka_emika_panda/panda.xml. -->
+    <camera name="cam_front" pos="1.35 0 0.75" xyaxes="0 1 0 -0.636 0 0.772" fovy="45"/>
+    <camera name="cam_top" pos="0.5 0 1.25" xyaxes="0 1 0 -1 0 0" fovy="45"/>
+    <camera name="cam_side" pos="0.5 -1.05 0.45" xyaxes="1 0 0 0 0.356 0.934" fovy="45"/>
+
     <!-- Table: top surface at z = 0. Robot base at x = 0, workspace in front of it (+x). -->
     <body name="table">
       <geom name="table_top" type="box" pos="0.35 0 -0.02" size="0.55 0.6 0.02" material="table_mat"/>
@@ -46,12 +52,13 @@
       <geom type="box" size="0.05 0.05 0.0005" rgba="0.2 0.4 0.95 0.5" contype="0" conaffinity="0"/>
     </body>
 
-    <!-- Teleop target: where you are sending the gripper (sphere) and its shadow on the table (disc). -->
+    <!-- Teleop target: where you are sending the gripper (sphere) and its shadow on the table (disc).
+         group 4 = helper markers: shown in the game, left out of dataset images. -->
     <body name="target" mocap="true" pos="0.55 0 0.135">
-      <geom type="sphere" size="0.012" rgba="1 0.6 0.1 0.6" contype="0" conaffinity="0"/>
+      <geom type="sphere" size="0.012" rgba="1 0.6 0.1 0.6" contype="0" conaffinity="0" group="4"/>
     </body>
     <body name="target_shadow" mocap="true" pos="0.55 0 0.0008">
-      <geom type="cylinder" size="0.03 0.0004" rgba="1 0.6 0.1 0.45" contype="0" conaffinity="0"/>
+      <geom type="cylinder" size="0.03 0.0004" rgba="1 0.6 0.1 0.45" contype="0" conaffinity="0" group="4"/>
     </body>
 
     <!-- Cubes: 4 cm, 50 g. The Franka Hand opens to 8 cm. -->

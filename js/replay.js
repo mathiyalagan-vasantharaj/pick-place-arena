@@ -3,7 +3,7 @@
 // result is reproduced exactly; an edited score is not.
 
 export function replayRound(arena, game, saved, log) {
-  game.newRound(saved.seed);
+  game.newRound(saved.seed, saved.task ?? 'sort');
   for (let i = 0; i < (saved.idle_ticks ?? 0); i++) { arena.step(); game.update(); }
   for (const [x, y, z, yaw, grip] of log) {
     arena.setTarget([x, y, z], yaw);
@@ -13,7 +13,7 @@ export function replayRound(arena, game, saved, log) {
     game.update();
     if (game.state === 'done') break;
   }
-  if (game.state !== 'done') game.finish(saved.finished_by === 'player' ? 'player' : 'replay-ended');
+  if (game.state !== 'done') game.finish(['player', 'abandoned'].includes(saved.finished_by) ? saved.finished_by : 'replay-ended');
   return game.result;
 }
 
@@ -26,8 +26,10 @@ export function compareResults(saved, replayed, tol = { score: 0.5, seconds: 0.0
   };
   // every cube must also end up in the same place (within 2 mm), even ones that were not placed
   const cubesMatch = (saved.cubes || []).every((c, i) => Math.abs(c.distance_cm - replayed.cubes[i].distance_cm) <= 0.2);
+  const orderMatch = JSON.stringify(saved.placed_order ?? null) === JSON.stringify(replayed.placed_order ?? null)
+    || saved.placed_order === undefined;                                     // older results have no order field
   const ok = d.score <= tol.score && d.seconds <= tol.seconds && d.accuracy <= tol.accuracy
-    && saved.finished_by === replayed.finished_by && cubesMatch;
+    && saved.finished_by === replayed.finished_by && cubesMatch && orderMatch;
   const note = `game ${saved.game ?? '?'}: saved ${saved.score} pts / ${saved.accuracy_pct} % / ${saved.seconds} s` +
     ` (${saved.finished_by}), replay ${replayed.score} pts / ${replayed.accuracy_pct} % / ${replayed.seconds} s` +
     ` (${replayed.finished_by}) -> ${ok ? 'OK' : 'MISMATCH'}`;

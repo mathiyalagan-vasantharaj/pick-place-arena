@@ -26,9 +26,14 @@
       <dt>Gripper</dt><dd id="gripper">open</dd>
       <dt>Target</dt><dd id="target" class="mono"></dd>
     </dl>
-    <p class="task">Put each cube in the zone of its color. Faster and more centred = more points.</p>
+    <dl id="order-dl">
+      <dt id="order-row" class="hidden">Order</dt><dd id="order-dd" class="hidden"></dd>
+    </dl>
+    <p class="task" id="task-text">Put each cube in the zone of its color.</p>
+    <p id="ready" class="ready hidden">✅ Ready to grab: pinch 🤏 or press <kbd>Space</kbd></p>
     <button id="finish-btn" class="secondary hidden">Finish this game</button>
     <button id="hand-btn">Use hand control (webcam)</button>
+    <button id="recalib-btn" class="secondary hidden">Calibrate my hand again</button>
     <p id="hand-msg" class="small-note"></p>
     <p class="small-note">The camera picture is processed only in this browser. No video is recorded or sent anywhere.</p>
   </section>
@@ -54,15 +59,21 @@
   <div id="banner" class="panel hidden">
     <span id="banner-text"></span>
     <button id="start-scored" class="hidden">I'm ready: start the scored games (Enter)</button>
+    <button id="stop-extra" class="secondary hidden">Stop bonus rounds</button>
   </div>
 
   <!-- registration -->
   <div id="register" class="overlay">
     <form id="reg-form" class="card" autocomplete="on">
       <h1>Robot teleoperation test</h1>
-      <p>Control a real-size <b>Franka Panda</b> robot arm in simulation and sort three colored cubes into their zones.
-         You get a <b>practice round</b> first, then <b>2 scored games</b> (max 3 minutes each). Your score depends on
-         <b>accuracy</b> and <b>time</b>. You can take the test <b>once</b>.</p>
+      <p>Control a real-size <b>Franka Panda</b> robot arm in simulation with your <b>hand</b> or <b>keyboard</b>.
+         After a <b>practice round</b> you play <b>2 scored games</b> (max 3 minutes each):</p>
+      <ol class="games">
+        <li><b>Sort</b>: put each cube into the zone of its color, in any order.</li>
+        <li><b>In order</b>: same, but in the order shown on screen (1 → 2 → 3).</li>
+      </ol>
+      <p>Your score depends on <b>accuracy</b> and <b>time</b>. You can take the test <b>once</b>.
+         <a href="about.html" target="_blank" rel="noopener">How this works &amp; what happens with my data</a></p>
       <label>Full name <input name="name" required minlength="2" maxlength="120" autocomplete="name"></label>
       <label>Email <input name="email" type="email" required maxlength="200" autocomplete="email"></label>
       <fieldset>
@@ -74,9 +85,46 @@
         I understand that if I use hand control, the webcam picture is processed only in this browser; no video is recorded or sent.</label>
       <label class="check"><input type="checkbox" name="consent" required>
         I agree that my name, email, robot control (positions, times, grips) and scores are stored to evaluate this test.</label>
+      <label class="check"><input type="checkbox" name="dataset" checked>
+        <span><b>Optional:</b> my robot control data may also be used, <b>without my name or email</b>, to train and research
+        robot-learning models and may be shared in an anonymous research dataset.</span></label>
       <button id="reg-btn" type="submit">Start</button>
       <p id="reg-error" class="error"></p>
+      <p id="browser-note" class="small-note hidden">For the best experience use Google Chrome or Microsoft Edge on a computer.</p>
       <p id="local-note" class="small-note">Local test mode: no database configured, results will not be saved.</p>
+    </form>
+  </div>
+
+  <!-- hand calibration -->
+  <div id="calib" class="overlay hidden">
+    <div class="card calib-card">
+      <h1 id="calib-title">Camera check 📷</h1>
+      <canvas id="calib-cam" width="480" height="360"></canvas>
+      <div class="bar"><div id="calib-bar"></div></div>
+      <p id="calib-text"></p>
+      <p id="calib-warn" class="error"></p>
+      <div class="row">
+        <button id="calib-done" class="hidden">Start the practice round</button>
+        <button id="calib-skip" class="secondary">Skip (use standard settings)</button>
+        <button id="calib-keyboard" class="secondary">Use the keyboard only</button>
+      </div>
+      <p class="small-note">Tips: light in front of you, elbow on the desk, whole hand inside the dashed box.</p>
+    </div>
+  </div>
+
+  <!-- optional review after the scored games -->
+  <div id="feedback" class="overlay hidden">
+    <form id="fb-form" class="card">
+      <h1>Results saved ✅ · one last thing (optional)</h1>
+      <p>Tell us how it went. This helps make the controls better. You can also skip.</p>
+      <div class="rate"><span>How hard was it?</span><span class="stars" data-key="difficulty"></span><small>1 = easy · 5 = very hard</small></div>
+      <div class="rate"><span>How much fun was it?</span><span class="stars" data-key="fun"></span><small>1 = boring · 5 = great</small></div>
+      <label>Comments, ideas, problems <textarea id="fb-comment" maxlength="1500" rows="4"
+        placeholder="e.g. the pinch was hard to trigger, the camera view could be better..."></textarea></label>
+      <div class="row">
+        <button id="fb-send" type="submit">Send and finish</button>
+        <button id="fb-skip" type="button" class="secondary">Skip</button>
+      </div>
     </form>
   </div>
 
@@ -91,6 +139,9 @@
       </dl>
       <ul id="final-games"></ul>
       <p id="final-note"></p>
+      <p id="episodes-note" class="small-note"></p>
+      <a class="button-link" href="about.html" target="_blank" rel="noopener">🧠 See how this works: architecture, data &amp; robot learning →</a>
+      <button id="extra-btn" class="hidden">🤖 Play bonus rounds to help train robots (optional)</button>
       <button id="retry-save" class="hidden">Try saving again</button>
     </div>
   </div>
@@ -106,7 +157,8 @@
       <tr><td><kbd>Space</kbd></td><td>close / open gripper</td></tr>
       <tr><td><kbd>Shift</kbd></td><td>hold for slow, precise moves</td></tr>
       <tr><td><kbd>Enter</kbd></td><td>practice: start the scored games</td></tr>
-      <tr><td><kbd>H</kbd> <kbd>C</kbd></td><td>gripper home / reset camera</td></tr>
+      <tr><td><kbd>H</kbd></td><td>gripper back home</td></tr>
+      <tr><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>V</kbd></td><td>view: front / top / side · gripper camera on/off</td></tr>
       <tr><td>✋ open hand</td><td>move: left/right, up/down, toward/away from the screen</td></tr>
       <tr><td>✊ fist</td><td>pause: move your hand without moving the robot</td></tr>
       <tr><td>🤏 pinch</td><td>close / open gripper (robot holds still while pinched)</td></tr>
@@ -118,6 +170,14 @@
   </section>
 
   <div id="fps" class="panel small"></div>
+
+  <!-- camera views -->
+  <div id="views" class="panel">
+    <button class="secondary" data-view="default" title="key 1 or C">1 Front</button>
+    <button class="secondary" data-view="cam_top" title="key 2">2 Top</button>
+    <button class="secondary" data-view="cam_side" title="key 3">3 Side</button>
+    <button class="secondary on" id="view-gripper" data-view="gripper" title="key V">V Gripper cam</button>
+  </div>
 
   <div id="loading"><div class="spinner"></div><div id="loading-text">Loading...</div></div>
 

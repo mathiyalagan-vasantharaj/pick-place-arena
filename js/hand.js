@@ -57,7 +57,8 @@ export class HandTracker {
 
 // ---------------------------------------------------------------- small camera preview
 const BOX_COLOR = { ok: '#4cd07a', edge: '#ffb020', out: '#ff5a5a' };
-const STATE_TEXT = { open: '✋ moving', fist: '✊ paused', pinch: '🤏 gripper', out: 'hand outside box', none: 'no hand found' };
+const STATE_TEXT = { open: '✋ moving', fist: '✊ paused', pinch: '🤏 gripper', out: 'hand outside box', none: 'no hand found',
+  calib: 'calibrating...' };
 
 export function drawPreview(canvas, video, sample, ctrl, showNumbers) {
   const g = canvas.getContext('2d'), w = canvas.width, h = canvas.height;

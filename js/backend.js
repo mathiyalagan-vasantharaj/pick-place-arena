@@ -1,6 +1,7 @@
-// Talks to the database (Supabase) through its REST API. Only two calls exist: start and finish.
+// Talks to the database (Supabase) through its REST API: start, finish, add_episode, submit_feedback.
 
 import { SCORED_ROUNDS, SUPABASE_KEY, SUPABASE_URL } from './config.js';
+import { DATA_VERSION } from './game.js';
 
 export const backendEnabled = () => Boolean(SUPABASE_URL && SUPABASE_KEY);
 
@@ -24,11 +25,12 @@ async function rpc(name, body) {
 const randomSeeds = () => Array.from({ length: SCORED_ROUNDS }, () => Math.floor(Math.random() * 2 ** 31));
 
 /** Registers the player (once per email) and returns { attempt_id, token, seeds, local }. */
-export async function startAttempt({ name, email, consent, control }) {
+export async function startAttempt({ name, email, consent, control, datasetConsent }) {
   if (!backendEnabled()) return { attempt_id: null, token: null, seeds: randomSeeds(), local: true };
   const rows = await rpc('start_attempt', {
     p_name: name, p_email: email, p_consent: consent, p_control: control,
     p_rounds: SCORED_ROUNDS, p_user_agent: navigator.userAgent,
+    p_dataset_consent: Boolean(datasetConsent), p_app_version: DATA_VERSION,
   });
   return { ...rows[0], local: false };
 }
@@ -48,4 +50,26 @@ export async function finishAttempt(attempt, rounds, logs) {
     }
   }
   throw lastErr;
+}
+
+/** Stores one episode (practice, scored or extra round) for the training dataset. Never throws:
+ *  a lost practice episode must not disturb the player. */
+export async function addEpisode(attempt, episode) {
+  if (!attempt || attempt.local) return false;
+  for (let i = 0; i < 3; i++) {
+    try {
+      await rpc('add_episode', { p_id: attempt.attempt_id, p_token: attempt.token, ...episode });
+      return true;
+    } catch (err) {
+      if (!/connection|server error \(5/i.test(err.message)) { console.warn('episode not saved:', err.message); return false; }
+      await new Promise((r) => setTimeout(r, 2000 * (i + 1)));
+    }
+  }
+  return false;
+}
+
+/** Stores the optional review (once). Throws a readable message on failure. */
+export async function submitFeedback(attempt, feedback) {
+  if (!attempt || attempt.local) return;
+  await rpc('submit_feedback', { p_id: attempt.attempt_id, p_token: attempt.token, p_feedback: feedback });
 }

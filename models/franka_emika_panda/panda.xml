@@ -1,5 +1,5 @@
 <mujoco model="panda">
-   <compiler angle="radian" meshdir="franka_emika_panda/assets" autolimits="true"/>
+  <compiler angle="radian" meshdir="franka_emika_panda/assets" autolimits="true"/>
 
   <option integrator="implicitfast"/>
 
@@ -208,6 +208,7 @@
                     <geom mesh="link7_c" class="collision"/>
                     <body name="hand" pos="0 0 0.107" quat="0.9238795 0 0 -0.3826834">
                       <site name="tcp" pos="0 0 0.1034" size="0.005" rgba="1 0 0 0"/>
+                      <camera name="cam_wrist" pos="0.065 0 0.02" xyaxes="0 1 0 0.907 0 0.421" fovy="70"/>
                       <inertial mass="0.73" pos="-0.01 0 0.03" diaginertia="0.001 0.0025 0.0017"/>
                       <geom mesh="hand_0" material="off_white" class="visual"/>
                       <geom mesh="hand_1" material="black" class="visual"/>
@@ -276,7 +277,6 @@
     <general class="panda" name="actuator8" tendon="split" forcerange="-100 100" ctrlrange="0 255"
       gainprm="0.01568627451 0 0" biasprm="0 -100 -10"/>
   </actuator>
-
 
   <contact>
     <exclude body1="link0" body2="link1"/>

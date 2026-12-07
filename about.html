@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How it works · Pick-Place Arena</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root { --bg: #111b24; --card: #182633; --line: #2a3d4f; --text: #e6edf3; --muted: #9fb1c3; --blue: #5aa0ff;
+            --green: #4cd07a; --purple: #b388ff; --amber: #ffb347; --red: #ff6b6b; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    main { max-width: 980px; margin: 0 auto; padding: 32px 20px 64px; }
+    a { color: var(--blue); }
+    header.hero { padding: 36px 0 18px; }
+    .kicker { color: var(--blue); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; font-size: 13px; }
+    h1 { font-size: 34px; line-height: 1.2; margin: 8px 0 12px; }
+    h2 { font-size: 24px; margin: 48px 0 12px; }
+    h3 { font-size: 17px; margin: 0 0 6px; }
+    p.lead { font-size: 18px; color: #c9d6e2; max-width: 760px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
+    .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+    .step .n { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #23384c;
+               color: var(--blue); font-weight: 700; margin-bottom: 6px; }
+    .muted { color: var(--muted); }
+    figure { margin: 16px 0; }
+    figure svg { width: 100%; height: auto; display: block; }
+    figcaption { color: var(--muted); font-size: 14px; margin-top: 8px; }
+    table { width: 100%; border-collapse: collapse; font-size: 15px; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; }
+    .yes { color: var(--green); font-weight: 600; } .no { color: var(--red); font-weight: 600; }
+    .pill { display: inline-block; padding: 1px 9px; border-radius: 10px; background: #23384c; font-size: 13px; margin: 2px 4px 2px 0; }
+    .back { display: inline-block; margin-top: 28px; padding: 10px 16px; border-radius: 9px; background: var(--blue); color: #fff;
+            text-decoration: none; font-weight: 600; }
+    footer { margin-top: 48px; color: var(--muted); font-size: 14px; }
+    svg text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  </style>
+</head>
+<body>
+<main>
+  <header class="hero">
+    <div class="kicker">Pick-Place Arena · how it works</div>
+    <h1>You just teleoperated a robot arm, and helped teach robots 🤖</h1>
+    <p class="lead">This page explains what runs behind the game, which data is collected and why: every game you played is a
+      <b>demonstration</b> that a robot-learning model can learn from.</p>
+  </header>
+
+  <h2>What you did</h2>
+  <div class="grid">
+    <div class="card step"><div class="n">1</div><h3>Controlled a Panda</h3><p class="muted">Your hand or keys set a target for the gripper. Inverse kinematics turned it into 7 joint angles, 62 times per second.</p></div>
+    <div class="card step"><div class="n">2</div><h3>Solved two tasks</h3><p class="muted"><b>Sort</b>: cubes into matching zones. <b>In order</b>: the same, following 1 → 2 → 3.</p></div>
+    <div class="card step"><div class="n">3</div><h3>Got a fair score</h3><p class="muted">Accuracy (how centred) and time. Every saved game is replayed in the same physics to check the score.</p></div>
+    <div class="card step"><div class="n">4</div><h3>Created training data</h3><p class="muted">Your commands + the layout seed reproduce the whole game exactly, ready to become robot-learning data.</p></div>
+  </div>
+
+  <h2>Architecture</h2>
+  <figure class="card">
+    <svg viewBox="0 0 940 470" role="img" aria-labelledby="arch-t arch-d">
+      <title id="arch-t">System architecture</title>
+      <desc id="arch-d">Browser part with webcam, MediaPipe, gestures, inverse kinematics, MuJoCo and three.js; database part; offline part with replay check, dataset export and training.</desc>
+      <defs>
+        <marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M1 1L9 5L1 9z" fill="#7f93a6"/></marker>
+      </defs>
+      <!-- browser -->
+      <rect x="10" y="10" width="560" height="300" rx="16" fill="#152331" stroke="#2f4a63"/>
+      <text x="30" y="40" fill="#5aa0ff" font-size="15" font-weight="700">YOUR BROWSER</text>
+      <text x="200" y="40" fill="#9fb1c3" font-size="13">everything runs on your computer · video never leaves it</text>
+      <g font-size="14" fill="#e6edf3">
+        <rect x="30" y="62" width="120" height="58" rx="10" fill="#1f3346" stroke="#3b5d7d"/><text x="90" y="86" text-anchor="middle">📷 Webcam</text><text x="90" y="106" text-anchor="middle" fill="#9fb1c3" font-size="12">30 pictures/s</text>
+        <rect x="170" y="62" width="120" height="58" rx="10" fill="#1f3346" stroke="#3b5d7d"/><text x="230" y="86" text-anchor="middle">MediaPipe</text><text x="230" y="106" text-anchor="middle" fill="#9fb1c3" font-size="12">21 hand points</text>
+        <rect x="310" y="62" width="120" height="58" rx="10" fill="#1f3346" stroke="#3b5d7d"/><text x="370" y="86" text-anchor="middle">Gestures</text><text x="370" y="106" text-anchor="middle" fill="#9fb1c3" font-size="12">✋ ✊ 🤏 + filter</text>
+        <rect x="450" y="62" width="100" height="58" rx="10" fill="#1f3346" stroke="#3b5d7d"/><text x="500" y="86" text-anchor="middle">⌨️ Keys</text><text x="500" y="106" text-anchor="middle" fill="#9fb1c3" font-size="12">always on</text>
+        <rect x="170" y="150" width="380" height="50" rx="10" fill="#26324a" stroke="#5a6fa8"/><text x="360" y="180" text-anchor="middle">🎯 Target pose → inverse kinematics → 7 joint angles</text>
+        <rect x="30" y="230" width="250" height="58" rx="10" fill="#1d3a2c" stroke="#3c8a5c"/><text x="155" y="254" text-anchor="middle">MuJoCo physics (WebAssembly)</text><text x="155" y="274" text-anchor="middle" fill="#9fb1c3" font-size="12">Franka Panda · 500 steps/s</text>
+        <rect x="300" y="230" width="250" height="58" rx="10" fill="#1d3a2c" stroke="#3c8a5c"/><text x="425" y="254" text-anchor="middle">three.js 3D view + game</text><text x="425" y="274" text-anchor="middle" fill="#9fb1c3" font-size="12">score · timer · cameras</text>
+      </g>
+      <g stroke="#7f93a6" stroke-width="2" fill="none" marker-end="url(#ar)">
+        <path d="M150 91H166"/><path d="M290 91H306"/><path d="M370 120V146"/><path d="M500 120V146"/>
+        <path d="M250 200V226"/><path d="M280 259H296"/>
+      </g>
+      <!-- database -->
+      <rect x="600" y="10" width="330" height="300" rx="16" fill="#1b2433" stroke="#4b4f7a"/>
+      <text x="620" y="40" fill="#b388ff" font-size="15" font-weight="700">DATABASE (EU)</text>
+      <g font-size="14" fill="#e6edf3">
+        <rect x="620" y="62" width="290" height="70" rx="10" fill="#262b45" stroke="#5c5f9c"/><text x="765" y="88" text-anchor="middle">attempts</text><text x="765" y="110" text-anchor="middle" fill="#9fb1c3" font-size="12">name · email · scores · review</text>
+        <rect x="620" y="150" width="290" height="70" rx="10" fill="#262b45" stroke="#5c5f9c"/><text x="765" y="176" text-anchor="middle">episodes</text><text x="765" y="198" text-anchor="middle" fill="#9fb1c3" font-size="12">seed + command per 16 ms · no names</text>
+        <text x="765" y="256" text-anchor="middle" fill="#9fb1c3" font-size="12">public key can only call 4 safe functions</text>
+        <text x="765" y="276" text-anchor="middle" fill="#9fb1c3" font-size="12">one attempt per email · server picks layouts</text>
+      </g>
+      <path d="M550 259H580V185H616" stroke="#b388ff" stroke-width="2" fill="none" marker-end="url(#ar)"/>
+      <!-- offline -->
+      <rect x="10" y="330" width="920" height="130" rx="16" fill="#241f17" stroke="#6b5530"/>
+      <text x="30" y="360" fill="#ffb347" font-size="15" font-weight="700">OFFLINE: FROM GAMES TO A ROBOT POLICY</text>
+      <g font-size="14" fill="#e6edf3">
+        <rect x="30" y="378" width="160" height="60" rx="10" fill="#33291b" stroke="#8a6a35"/><text x="110" y="403" text-anchor="middle">✅ Replay check</text><text x="110" y="423" text-anchor="middle" fill="#c9b48f" font-size="12">exact same physics</text>
+        <rect x="215" y="378" width="160" height="60" rx="10" fill="#33291b" stroke="#8a6a35"/><text x="295" y="403" text-anchor="middle">🏷️ Auto labels</text><text x="295" y="423" text-anchor="middle" fill="#c9b48f" font-size="12">grasp · place · success</text>
+        <rect x="400" y="378" width="160" height="60" rx="10" fill="#33291b" stroke="#8a6a35"/><text x="480" y="403" text-anchor="middle">🎥 Render images</text><text x="480" y="423" text-anchor="middle" fill="#c9b48f" font-size="12">front · top · wrist cams</text>
+        <rect x="585" y="378" width="160" height="60" rx="10" fill="#33291b" stroke="#8a6a35"/><text x="665" y="403" text-anchor="middle">📦 Dataset</text><text x="665" y="423" text-anchor="middle" fill="#c9b48f" font-size="12">LeRobot format</text>
+        <rect x="770" y="378" width="140" height="60" rx="10" fill="#33291b" stroke="#8a6a35"/><text x="840" y="403" text-anchor="middle">🧠 Train</text><text x="840" y="423" text-anchor="middle" fill="#c9b48f" font-size="12">e.g. ACT policy</text>
+      </g>
+      <g stroke="#c9a46a" stroke-width="2" fill="none" marker-end="url(#ar)">
+        <path d="M190 408H211"/><path d="M375 408H396"/><path d="M560 408H581"/><path d="M745 408H766"/>
+        <path d="M910 185H922V320H110V374"/>
+      </g>
+    </svg>
+    <figcaption>Blue: runs in your browser. Purple: stored online. Orange: done later on the organizer's computer.</figcaption>
+  </figure>
+
+  <h2>Why collect this data?</h2>
+  <div class="grid">
+    <div class="card"><h3>🤖 Robots learn by watching</h3><p class="muted">Modern robot "policies" are trained with <b>imitation learning</b>: they see many human demonstrations of a task (camera images + the commands the human gave) and learn to produce the same commands themselves.</p></div>
+    <div class="card"><h3>🔁 Your game is a perfect demonstration</h3><p class="muted">The physics is deterministic: your seed + commands replay the game exactly. So images from any camera can be rendered afterwards, without ever recording your webcam.</p></div>
+    <div class="card"><h3>🗣️ Language included</h3><p class="muted">Each game stores its instruction, e.g. <i>"Place the blue cube, then the red cube, then the green cube…"</i>. That lets a model learn to follow instructions, not just one fixed task.</p></div>
+  </div>
+  <figure class="card">
+    <svg viewBox="0 0 940 150" role="img" aria-labelledby="il-t">
+      <title id="il-t">Imitation learning loop</title>
+      <defs><marker id="ar2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L9 5L1 9z" fill="#7f93a6"/></marker></defs>
+      <g font-size="15" fill="#e6edf3" text-anchor="middle">
+        <rect x="10" y="40" width="190" height="70" rx="12" fill="#1f3346" stroke="#3b5d7d"/><text x="105" y="70">👥 Many players</text><text x="105" y="92" fill="#9fb1c3" font-size="12">different styles, hands, speeds</text>
+        <rect x="250" y="40" width="190" height="70" rx="12" fill="#262b45" stroke="#5c5f9c"/><text x="345" y="70">📼 Demonstrations</text><text x="345" y="92" fill="#9fb1c3" font-size="12">images + commands + labels</text>
+        <rect x="490" y="40" width="190" height="70" rx="12" fill="#33291b" stroke="#8a6a35"/><text x="585" y="70">🧠 Neural network</text><text x="585" y="92" fill="#c9b48f" font-size="12">learns image → command</text>
+        <rect x="730" y="40" width="200" height="70" rx="12" fill="#1d3a2c" stroke="#3c8a5c"/><text x="830" y="70">🤖 Robot plays alone</text><text x="830" y="92" fill="#9fb1c3" font-size="12">success rate vs humans</text>
+      </g>
+      <g stroke="#7f93a6" stroke-width="2" fill="none" marker-end="url(#ar2)"><path d="M200 75H246"/><path d="M440 75H486"/><path d="M680 75H726"/></g>
+    </svg>
+  </figure>
+
+  <h2>What is stored, and what is not</h2>
+  <div class="card">
+    <table>
+      <tr><th>Data</th><th>Stored?</th><th>Used for</th></tr>
+      <tr><td>Webcam video / pictures</td><td class="no">Never</td><td>Processed inside your browser to find 21 hand points, then discarded</td></tr>
+      <tr><td>Name, email</td><td class="yes">Yes</td><td>Evaluating your test, one attempt per person. <b>Never</b> part of a dataset</td></tr>
+      <tr><td>Robot commands every 16 ms, layout seed, scores, times, grips</td><td class="yes">Yes</td><td>Scoring and score checks; robot-learning research <b>only if you ticked the optional box</b></td></tr>
+      <tr><td>Hand calibration numbers, frame rates, screen size, browser name</td><td class="yes">Yes</td><td>Improving the controls and understanding problems</td></tr>
+      <tr><td>Your optional review</td><td class="yes">If you sent it</td><td>Improving the game</td></tr>
+    </table>
+    <p class="muted">Data is stored in the EU (Supabase, Frankfurt). Want your data deleted? Contact the organizer at
+      <a href="mailto:vasanmathi1999@gmail.com">vasanmathi1999@gmail.com</a> with the email address you used.</p>
+  </div>
+
+  <h2>Built with</h2>
+  <div class="card">
+    <span class="pill">MuJoCo 4.1 · WebAssembly</span><span class="pill">Franka Emika Panda · MuJoCo Menagerie</span>
+    <span class="pill">three.js</span><span class="pill">MediaPipe Hand Landmarker</span><span class="pill">Supabase / Postgres</span>
+    <span class="pill">GitHub Pages</span><span class="pill">Damped-least-squares IK</span><span class="pill">One Euro filter</span>
+    <p class="muted">Open-source licenses: MuJoCo, Menagerie Panda model and MediaPipe (Apache-2.0), three.js (MIT).
+      Source code: <a href="https://github.com/mathiyalagan-vasantharaj/pick-place-arena">github.com/mathiyalagan-vasantharaj/pick-place-arena</a></p>
+  </div>
+
+  <a class="back" href="./">← Back to the arena</a>
+  <footer>Pick-Place Arena · a teleoperation and robot-learning project by Mathiyalagan Vasantharaj</footer>
+</main>
+</body>
+</html>

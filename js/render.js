@@ -5,7 +5,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 const GEOM = { PLANE: 0, SPHERE: 2, CAPSULE: 3, ELLIPSOID: 4, CYLINDER: 5, BOX: 6, MESH: 7 };
-const VISIBLE_GROUPS = 2;            // MuJoCo convention: groups 0-2 are drawn, 3+ (collision shapes) hidden
+const VISIBLE_GROUPS = 2;            // MuJoCo convention: groups 0-2 are drawn, 3 (collision shapes) hidden
+const MARKER_GROUP = 4;              // our helper markers (target sphere + shadow): drawn in the game only
 
 export class SceneView {
   constructor(canvas, model) {
@@ -30,6 +31,9 @@ export class SceneView {
 
     this._lights();
     this._buildGeoms();
+    this.inset = { on: true, cam: new THREE.PerspectiveCamera(70, 4 / 3, 0.01, 10) };
+    this._mjCameras();
+    this._helpers();
     this.resize();
     window.addEventListener('resize', () => this.resize());
   }
@@ -39,6 +43,19 @@ export class SceneView {
     const look = new THREE.Vector3(0.5, 0, 0.05), el = THREE.MathUtils.degToRad(42), d = 1.25;
     this.camera.position.set(look.x + d * Math.cos(el), look.y, look.z + d * Math.sin(el));
     this.controls.target.copy(look);
+    this.controls.update();
+  }
+
+  /** Jump the main view to one of the scene cameras ('cam_front', 'cam_top', 'cam_side'). */
+  viewFrom(name) {
+    const c = this.cams[name];
+    if (!c) return;
+    this.camera.position.set(...c.pos);
+    // look along the camera's -z axis; put the orbit centre where that ray meets the table area (z = 0.05)
+    const dir = new THREE.Vector3(-c.mat[2], -c.mat[5], -c.mat[8]);
+    const k = (0.05 - c.pos[2]) / (dir.z || -1);
+    this.controls.target.set(c.pos[0] + dir.x * k, c.pos[1] + dir.y * k, 0.05);
+    if (name === 'cam_top') this.camera.position.x += 0.001;   // avoid looking exactly straight down
     this.controls.update();
   }
 
@@ -56,6 +73,59 @@ export class SceneView {
     this.camera.updateProjectionMatrix();
   }
 
+  // ---------------------------------------------------------------- game helpers (not part of the MuJoCo scene)
+  _helpers() {
+    // vertical line from the target sphere down to the table: makes the height easy to judge
+    const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+    this.dropLine = new THREE.Line(g, new THREE.LineDashedMaterial({ color: 0xffa640, dashSize: 0.01, gapSize: 0.008,
+      transparent: true, opacity: 0.8 }));
+    this.dropLine.frustumCulled = false;
+    this.scene.add(this.dropLine);
+    this.shadowGeom = this.geoms.get(this.geomOfBody('target_shadow'));
+    this.shadowColor = this.shadowGeom?.material.color.clone();
+    this.labels = {};                                      // colour -> number sprite above its zone
+  }
+
+  /** Target marker: line to the table, and the shadow disc turns green when the gripper can grab a cube. */
+  setTargetHelpers(target, ready) {
+    const pos = this.dropLine.geometry.attributes.position;
+    pos.setXYZ(0, target[0], target[1], target[2]); pos.setXYZ(1, target[0], target[1], 0.001);
+    pos.needsUpdate = true;
+    this.dropLine.computeLineDistances();
+    if (this.shadowGeom) {
+      this.shadowGeom.material.color.set(ready ? 0x3ddc84 : this.shadowColor);
+      this.shadowGeom.material.opacity = ready ? 0.85 : 0.45;
+    }
+  }
+
+  /** Numbers 1-2-3 floating above the zones (sequence task). items: [{ color, text, pos, state }] or []. */
+  setZoneLabels(items) {
+    const seen = new Set();
+    for (const it of items) {
+      seen.add(it.color);
+      const key = `${it.text}|${it.state}`;
+      let sp = this.labels[it.color];
+      if (!sp || sp.userData.key !== key) {
+        if (sp) { this.scene.remove(sp); sp.material.map.dispose(); sp.material.dispose(); }
+        sp = labelSprite(it.text, it.color, it.state);
+        sp.userData.key = key;
+        this.labels[it.color] = sp;
+        this.scene.add(sp);
+      }
+      const bob = it.state === 'next' ? 0.012 * Math.sin(performance.now() / 220) : 0;
+      sp.position.set(it.pos[0], it.pos[1], 0.11 + bob);
+    }
+    for (const [c, sp] of Object.entries(this.labels)) {
+      if (!seen.has(c)) { this.scene.remove(sp); sp.material.map.dispose(); sp.material.dispose(); delete this.labels[c]; }
+    }
+  }
+
+  geomOfBody(name) {
+    const m = this.model;
+    for (let b = 0; b < m.nbody; b++) if (this.mjName(m.name_bodyadr[b]) === name) return m.body_geomadr[b];
+    return -1;
+  }
+
   /** Copy every geom's position and orientation from MuJoCo, then draw. */
   render(data) {
     const xpos = data.geom_xpos, xmat = data.geom_xmat, m = new THREE.Matrix4();
@@ -68,7 +138,49 @@ export class SceneView {
       obj.matrix.copy(m);
     }
     this.controls.update();
-    this.renderer.render(this.scene, this.camera);
+    const r = this.renderer, size = r.getSize(new THREE.Vector2());
+    r.setScissorTest(false);
+    r.setViewport(0, 0, size.x, size.y);
+    r.render(this.scene, this.camera);
+    if (this.inset.on && this.cams.cam_wrist) this._renderInset(data, size);
+  }
+
+  /** Small picture-in-picture from the camera on the gripper: makes grasping much easier. */
+  _renderInset(data, size) {
+    const id = this.cams.cam_wrist.id, p = data.cam_xpos, x = data.cam_xmat, r = this.renderer;
+    const cam = this.inset.cam;
+    cam.matrixAutoUpdate = false;
+    cam.matrix.set(x[9 * id], x[9 * id + 1], x[9 * id + 2], p[3 * id],
+                   x[9 * id + 3], x[9 * id + 4], x[9 * id + 5], p[3 * id + 1],
+                   x[9 * id + 6], x[9 * id + 7], x[9 * id + 8], p[3 * id + 2], 0, 0, 0, 1);
+    cam.matrixWorldNeedsUpdate = true;
+    cam.updateMatrixWorld(true);
+    const w = Math.round(Math.min(320, size.x * 0.24)), h = Math.round(w * 0.75);
+    const left = Math.round((size.x - w) / 2), bottom = 12;
+    this.insetRect = { left, bottom, w, h };
+    r.setScissorTest(true);
+    r.setScissor(left, bottom, w, h);
+    r.setViewport(left, bottom, w, h);
+    r.render(this.scene, cam);
+    r.setScissorTest(false);
+    r.setViewport(0, 0, size.x, size.y);
+  }
+
+  _mjCameras() {
+    const m = this.model;
+    this.cams = {};
+    for (let i = 0; i < m.ncam; i++) {
+      const name = this.mjName(m.name_camadr[i]);
+      this.cams[name] = { id: i, pos: Array.from(m.cam_pos.slice(3 * i, 3 * i + 3)), mat: Array.from(m.cam_mat0.slice(9 * i, 9 * i + 9)),
+                          fovy: m.cam_fovy[i] };
+    }
+    if (this.cams.cam_wrist) this.inset.cam.fov = this.cams.cam_wrist.fovy;
+  }
+
+  mjName(adr) {
+    const bytes = this.model.names; let end = adr;
+    while (bytes[end] !== 0) end++;
+    return new TextDecoder().decode(bytes.slice(adr, end));
   }
 
   // ---------------------------------------------------------------- building
@@ -89,7 +201,7 @@ export class SceneView {
     this.geoms = new Map();
     const meshCache = new Map();
     for (let i = 0; i < m.ngeom; i++) {
-      if (m.geom_group[i] > VISIBLE_GROUPS) continue;
+      if (m.geom_group[i] > VISIBLE_GROUPS && m.geom_group[i] !== MARKER_GROUP) continue;
       const type = m.geom_type[i], s = m.geom_size.slice(3 * i, 3 * i + 3);
       let geo;
       switch (type) {
@@ -139,6 +251,27 @@ export class SceneView {
     }
     return new THREE.MeshStandardMaterial(params);
   }
+}
+
+const LABEL_COLORS = { red: '#d63b2f', green: '#24a148', blue: '#2f6fe0' };
+function labelSprite(text, color, state) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.beginPath(); g.arc(64, 64, 52, 0, 2 * Math.PI);
+  g.fillStyle = state === 'done' ? '#2e3b47' : LABEL_COLORS[color];
+  g.fill();
+  g.lineWidth = state === 'next' ? 10 : 5;
+  g.strokeStyle = state === 'next' ? '#ffffff' : 'rgba(255,255,255,0.55)';
+  g.stroke();
+  g.fillStyle = '#fff'; g.font = 'bold 64px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(state === 'done' ? '✓' : text, 64, 68);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true }));
+  sp.scale.set(0.055, 0.055, 1);
+  sp.renderOrder = 10;
+  return sp;
 }
 
 function checkerTexture() {
