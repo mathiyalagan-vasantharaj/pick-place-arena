@@ -46,6 +46,14 @@
       <geom type="box" size="0.05 0.05 0.0005" rgba="0.2 0.4 0.95 0.5" contype="0" conaffinity="0"/>
     </body>
 
+    <!-- Teleop target: where you are sending the gripper (sphere) and its shadow on the table (disc). -->
+    <body name="target" mocap="true" pos="0.55 0 0.135">
+      <geom type="sphere" size="0.012" rgba="1 0.6 0.1 0.6" contype="0" conaffinity="0"/>
+    </body>
+    <body name="target_shadow" mocap="true" pos="0.55 0 0.0008">
+      <geom type="cylinder" size="0.03 0.0004" rgba="1 0.6 0.1 0.45" contype="0" conaffinity="0"/>
+    </body>
+
     <!-- Cubes: 4 cm, 50 g. The Franka Hand opens to 8 cm. -->
     <body name="cube_red" pos="0.40 -0.15 0.02">
       <freejoint name="cube_red"/>
