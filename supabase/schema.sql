@@ -128,15 +128,19 @@ create table if not exists public.episodes (
   verified    boolean,               -- filled in by verify/verify.mjs (replay)
   labels      jsonb                  -- filled in by verify/verify.mjs: success, cubes placed, quality
 );
-alter table public.episodes add column if not exists task text not null default 'sort';   -- 'sort' or 'sequence'
+alter table public.episodes add column if not exists task text not null default 'sort';   -- 'sort', 'stack' ('sequence' = arena-1)
+-- full simulation snapshot about once per second: [tick, qpos(30), qvel(27), qdes(7)] (arena-2 and later).
+-- Lets the dataset exporter re-sync a replay at every snapshot, so an episode stays usable even if it drifts.
+alter table public.episodes add column if not exists states jsonb;
 create index if not exists episodes_attempt on public.episodes (attempt_id);
 alter table public.episodes enable row level security;
 revoke all on table public.episodes from anon, authenticated;
 
 drop function if exists public.add_episode(uuid, uuid, text, text, bigint, text, jsonb, jsonb, jsonb);
+drop function if exists public.add_episode(uuid, uuid, text, text, bigint, text, jsonb, jsonb, jsonb, text);
 create or replace function public.add_episode(p_id uuid, p_token uuid, p_kind text, p_version text, p_seed bigint,
                                               p_control text, p_result jsonb, p_log jsonb, p_meta jsonb default null,
-                                              p_task text default 'sort')
+                                              p_task text default 'sort', p_states jsonb default null)
 returns void
 language plpgsql security definer set search_path = public as $$
 declare
@@ -153,13 +157,16 @@ begin
   if p_kind = 'scored' and not (p_seed = any (a.seeds)) then
     raise exception 'Scored episode does not belong to this attempt.' using errcode = '22023';
   end if;
-  if p_task not in ('sort', 'sequence') then raise exception 'Unknown task.' using errcode = '22023'; end if;
-  insert into public.episodes (attempt_id, kind, version, seed, control, result, log, meta, task)
-  values (a.id, p_kind, left(p_version, 40), p_seed, p_control, p_result, p_log, p_meta, p_task);
+  if p_task not in ('sort', 'stack', 'sequence') then raise exception 'Unknown task.' using errcode = '22023'; end if;
+  if p_states is not null and (jsonb_typeof(p_states) <> 'array' or jsonb_array_length(p_states) > 400) then
+    raise exception 'Invalid episode states.' using errcode = '22023';
+  end if;
+  insert into public.episodes (attempt_id, kind, version, seed, control, result, log, meta, task, states)
+  values (a.id, p_kind, left(p_version, 40), p_seed, p_control, p_result, p_log, p_meta, p_task, p_states);
 end $$;
 
-revoke all on function public.add_episode(uuid, uuid, text, text, bigint, text, jsonb, jsonb, jsonb, text) from public;
-grant execute on function public.add_episode(uuid, uuid, text, text, bigint, text, jsonb, jsonb, jsonb, text) to anon, authenticated;
+revoke all on function public.add_episode(uuid, uuid, text, text, bigint, text, jsonb, jsonb, jsonb, text, jsonb) from public;
+grant execute on function public.add_episode(uuid, uuid, text, text, bigint, text, jsonb, jsonb, jsonb, text, jsonb) to anon, authenticated;
 
 -- ------------------------------------------------------------------ optional review after the games
 create or replace function public.submit_feedback(p_id uuid, p_token uuid, p_feedback jsonb)
@@ -186,6 +193,7 @@ select e.version, e.task, e.kind, e.control, count(*) as episodes,
        count(*) filter (where e.verified) as verified,
        count(*) filter (where (e.labels ->> 'success')::boolean) as successful,
        count(*) filter (where a.dataset_consent) as usable_for_training,
+       count(*) filter (where a.dataset_consent and e.labels ->> 'quality' = 'good') as good_for_training,
        round(sum(jsonb_array_length(e.log)) * 0.016 / 60, 1) as minutes_of_data
 from public.episodes e join public.attempts a on a.id = e.attempt_id
 group by e.version, e.task, e.kind, e.control order by 1, 2, 3, 4;

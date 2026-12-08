@@ -49,7 +49,7 @@
   <h2>What you did</h2>
   <div class="grid">
     <div class="card step"><div class="n">1</div><h3>Controlled a Panda</h3><p class="muted">Your hand or keys set a target for the gripper. Inverse kinematics turned it into 7 joint angles, 62 times per second.</p></div>
-    <div class="card step"><div class="n">2</div><h3>Solved two tasks</h3><p class="muted"><b>Sort</b>: cubes into matching zones. <b>In order</b>: the same, following 1 → 2 → 3.</p></div>
+    <div class="card step"><div class="n">2</div><h3>Solved two tasks</h3><p class="muted"><b>Sort</b>: cubes into matching zones. <b>Stack</b>: a 3-cube tower in a given order, which needs precise height and alignment.</p></div>
     <div class="card step"><div class="n">3</div><h3>Got a fair score</h3><p class="muted">Accuracy (how centred) and time. Every saved game is replayed in the same physics to check the score.</p></div>
     <div class="card step"><div class="n">4</div><h3>Created training data</h3><p class="muted">Your commands + the layout seed reproduce the whole game exactly, ready to become robot-learning data.</p></div>
   </div>
@@ -112,7 +112,7 @@
   <div class="grid">
     <div class="card"><h3>🤖 Robots learn by watching</h3><p class="muted">Modern robot "policies" are trained with <b>imitation learning</b>: they see many human demonstrations of a task (camera images + the commands the human gave) and learn to produce the same commands themselves.</p></div>
     <div class="card"><h3>🔁 Your game is a perfect demonstration</h3><p class="muted">The physics is deterministic: your seed + commands replay the game exactly. So images from any camera can be rendered afterwards, without ever recording your webcam.</p></div>
-    <div class="card"><h3>🗣️ Language included</h3><p class="muted">Each game stores its instruction, e.g. <i>"Place the blue cube, then the red cube, then the green cube…"</i>. That lets a model learn to follow instructions, not just one fixed task.</p></div>
+    <div class="card"><h3>🗣️ Language included</h3><p class="muted">Each game stores its instruction, e.g. <i>"Stack the cubes on the dark pad: blue at the bottom, red in the middle, green on top."</i>. That lets a model learn to follow instructions, not just one fixed task.</p></div>
   </div>
   <figure class="card">
     <svg viewBox="0 0 940 150" role="img" aria-labelledby="il-t">
@@ -134,12 +134,12 @@
       <tr><th>Data</th><th>Stored?</th><th>Used for</th></tr>
       <tr><td>Webcam video / pictures</td><td class="no">Never</td><td>Processed inside your browser to find 21 hand points, then discarded</td></tr>
       <tr><td>Name, email</td><td class="yes">Yes</td><td>Evaluating your test, one attempt per person. <b>Never</b> part of a dataset</td></tr>
-      <tr><td>Robot commands every 16 ms, layout seed, scores, times, grips</td><td class="yes">Yes</td><td>Scoring and score checks; robot-learning research <b>only if you ticked the optional box</b></td></tr>
+      <tr><td>Robot commands every 16 ms, layout seed, a snapshot of the simulated scene once per second, scores, times, grips</td><td class="yes">Yes</td><td>Scoring and score checks; robot-learning research <b>only if you ticked the optional box</b></td></tr>
       <tr><td>Hand calibration numbers, frame rates, screen size, browser name</td><td class="yes">Yes</td><td>Improving the controls and understanding problems</td></tr>
       <tr><td>Your optional review</td><td class="yes">If you sent it</td><td>Improving the game</td></tr>
     </table>
     <p class="muted">Data is stored in the EU (Supabase, Frankfurt). Want your data deleted? Contact the organizer at
-      <a href="mailto:vasanmathi1999@gmail.com">vasanmathi1999@gmail.com</a> with the email address you used.</p>
+      <a href="mailto:CONTACT_EMAIL">CONTACT_EMAIL</a> with the email address you used.</p>
   </div>
 
   <h2>Built with</h2>

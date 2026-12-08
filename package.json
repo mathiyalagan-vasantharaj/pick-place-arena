@@ -6,7 +6,7 @@
   "scripts": {
     "verify": "node verify/verify.mjs",
     "verify:all": "node verify/verify.mjs --all",
-    "test": "node tests/js/solve.test.mjs && node tests/js/sequence.test.mjs && node tests/js/hand.test.mjs && node tests/js/calibration.test.mjs"
+    "test": "node tests/js/solve.test.mjs && node tests/js/stack.test.mjs && node tests/js/hand.test.mjs && node tests/js/calibration.test.mjs"
   },
   "dependencies": {
     "@mujoco/mujoco": "4.1.0"

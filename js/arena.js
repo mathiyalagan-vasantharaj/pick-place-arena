@@ -70,7 +70,7 @@ export class Arena {
     this.lo = [...Array(7).keys()].map((i) => jr[2 * i]);
     this.hi = [...Array(7).keys()].map((i) => jr[2 * i + 1]);
     this.mocap = {};
-    for (const n of ['target', 'target_shadow', ...COLORS.map((c) => 'zone_' + c)]) {
+    for (const n of ['target', 'target_shadow', 'stack_pad', ...COLORS.map((c) => 'zone_' + c)]) {
       this.mocap[n] = model.body_mocapid[id('mjOBJ_BODY', n)];
     }
     this.cubeBody = {}; this.cubeQpos = {}; this.cubeDof = {};
@@ -95,7 +95,9 @@ export class Arena {
     this.qDes = this.qHome.slice();
     this.Rdown = Array.from(data.site_xmat.slice(9 * this.tcp, 9 * this.tcp + 9));
     this.homePos = Array.from(data.site_xpos.slice(3 * this.tcp, 3 * this.tcp + 3));
-    this.target = this.homePos.slice();
+    // quantized like every command (setTarget): the live game re-sends the target every tick, even while the
+    // player has not moved yet, and a replay must see exactly the same numbers from the very first tick
+    this.target = this.homePos.map(quantize);
     this.yaw = 0;
     this.closed = false;
     this._showTarget();
@@ -128,10 +130,30 @@ export class Arena {
   cubePos(c) { const b = this.cubeBody[c]; return Array.from(this.data.xpos.slice(3 * b, 3 * b + 3)); }
   cubeSpeed(c) { const d = this.cubeDof[c]; const v = this.data.qvel; return Math.hypot(v[d], v[d + 1], v[d + 2]); }
   zonePos(c) { const m = this.mocap['zone_' + c]; return Array.from(this.data.mocap_pos.slice(3 * m, 3 * m + 3)); }
+  padPos() { const m = this.mocap.stack_pad; return Array.from(this.data.mocap_pos.slice(3 * m, 3 * m + 3)); }
 
-  setZone(c, x, y) {
-    const m = this.mocap['zone_' + c], mp = this.data.mocap_pos;
-    mp[3 * m] = x; mp[3 * m + 1] = y; mp[3 * m + 2] = 0.0005;
+  /** Zones and the stacking pad are paint on the table (no collision). z = HIDDEN puts one under the table top. */
+  setZone(c, x, y, z = 0.0005) { this._setMocap('zone_' + c, x, y, z); }
+  setPad(x, y, z = 0.0005) { this._setMocap('stack_pad', x, y, z); }
+  _setMocap(name, x, y, z) {
+    const m = this.mocap[name], mp = this.data.mocap_pos;
+    mp[3 * m] = x; mp[3 * m + 1] = y; mp[3 * m + 2] = z;
+  }
+
+  // ---------------------------------------------- state snapshots (stored with every episode)
+  /** Full simulation state, rounded: [qpos (30), qvel (27), qDes (7)]. Stored every STATE_EVERY ticks, so an
+   *  episode stays usable even if a replay ever drifts (restore() re-syncs the simulation at each snapshot). */
+  snapshot() {
+    const r = (v, k) => Math.round(v * k) / k;
+    return [...Array.from(this.data.qpos, (v) => r(v, 1e6)), ...Array.from(this.data.qvel, (v) => r(v, 1e5)),
+            ...this.qDes.map((v) => r(v, 1e6))];
+  }
+  restore(s) {
+    const { model, data } = this, nq = model.nq, nv = model.nv;
+    data.qpos.set(s.slice(0, nq));
+    data.qvel.set(s.slice(nq, nq + nv));
+    this.qDes = s.slice(nq + nv, nq + nv + 7);
+    this.mj.mj_forward(model, data);
   }
 
   setCube(c, x, y, yaw) {

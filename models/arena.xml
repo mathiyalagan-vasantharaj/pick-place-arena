@@ -52,6 +52,11 @@
       <geom type="box" size="0.05 0.05 0.0005" rgba="0.2 0.4 0.95 0.5" contype="0" conaffinity="0"/>
     </body>
 
+    <!-- Stacking pad for game 2 (dark square, 9 x 9 cm). Under the table (hidden) in the other game. -->
+    <body name="stack_pad" mocap="true" pos="0.62 0 -0.3">
+      <geom type="box" size="0.045 0.045 0.0005" rgba="0.2 0.24 0.3 0.9" contype="0" conaffinity="0"/>
+    </body>
+
     <!-- Teleop target: where you are sending the gripper (sphere) and its shadow on the table (disc).
          group 4 = helper markers: shown in the game, left out of dataset images. -->
     <body name="target" mocap="true" pos="0.55 0 0.135">
@@ -61,18 +66,19 @@
       <geom type="cylinder" size="0.03 0.0004" rgba="1 0.6 0.1 0.45" contype="0" conaffinity="0" group="4"/>
     </body>
 
-    <!-- Cubes: 4 cm, 50 g. The Franka Hand opens to 8 cm. -->
+    <!-- Cubes: 4 cm, 50 g. The Franka Hand opens to 8 cm. condim 4 adds torsional friction: without it a cube
+         pivots between the fingers and cannot be stacked (arena-2). -->
     <body name="cube_red" pos="0.40 -0.15 0.02">
       <freejoint name="cube_red"/>
-      <geom type="box" size="0.02 0.02 0.02" mass="0.05" rgba="0.9 0.15 0.15 1" friction="1.5 0.01 0.001"/>
+      <geom type="box" size="0.02 0.02 0.02" mass="0.05" rgba="0.9 0.15 0.15 1" friction="1.5 0.03 0.001" condim="4"/>
     </body>
     <body name="cube_green" pos="0.45 0.20 0.02">
       <freejoint name="cube_green"/>
-      <geom type="box" size="0.02 0.02 0.02" mass="0.05" rgba="0.15 0.75 0.25 1" friction="1.5 0.01 0.001"/>
+      <geom type="box" size="0.02 0.02 0.02" mass="0.05" rgba="0.15 0.75 0.25 1" friction="1.5 0.03 0.001" condim="4"/>
     </body>
     <body name="cube_blue" pos="0.35 0.05 0.02">
       <freejoint name="cube_blue"/>
-      <geom type="box" size="0.02 0.02 0.02" mass="0.05" rgba="0.15 0.35 0.95 1" friction="1.5 0.01 0.001"/>
+      <geom type="box" size="0.02 0.02 0.02" mass="0.05" rgba="0.15 0.35 0.95 1" friction="1.5 0.03 0.001" condim="4"/>
     </body>
   </worldbody>
 

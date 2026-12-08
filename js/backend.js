@@ -61,6 +61,11 @@ export async function addEpisode(attempt, episode) {
       await rpc('add_episode', { p_id: attempt.attempt_id, p_token: attempt.token, ...episode });
       return true;
     } catch (err) {
+      // database not upgraded yet (older add_episode without p_states): still save the episode without snapshots
+      if (episode.p_states && /p_states|could not find the function/i.test(err.message)) {
+        const { p_states, ...rest } = episode;
+        episode = rest; i--; continue;
+      }
       if (!/connection|server error \(5/i.test(err.message)) { console.warn('episode not saved:', err.message); return false; }
       await new Promise((r) => setTimeout(r, 2000 * (i + 1)));
     }

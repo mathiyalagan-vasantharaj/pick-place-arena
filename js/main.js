@@ -2,7 +2,7 @@
 
 import loadMujoco from '../vendor/mujoco.js';
 import { Arena, COLORS, loadModel } from './arena.js';
-import { Game, SOURCE, TIME_LIMIT } from './game.js';
+import { Game, SOURCE, TASK_NAMES, TIME_LIMIT } from './game.js';
 import { SceneView } from './render.js';
 import { HandControl, HandTracker, drawPreview } from './hand.js';
 import { Session } from './session.js';
@@ -238,6 +238,20 @@ function graspReady(arena) {
 
 function updateHelpers(arena, game, view, session) {
   view.setTargetHelpers(arena.target, graspReady(arena));
+  const playing = session.playing && game.state !== 'done';
+  if (game.task === 'stack') {
+    // a number above every cube (its place in the tower), and a ghost cube where the next one should go
+    const tower = game.stack().cubes, next = game.nextInOrder();
+    view.setZoneLabels(session.playing ? game.order.map((c, i) => {
+      const p = arena.cubePos(c);
+      return { color: c, text: String(i + 1), pos: p, z: p[2] + 0.055, state: tower[i] === c ? 'done' : c === next ? 'next' : 'todo' };
+    }).filter((it) => it.state !== 'done') : []);                       // cubes already in place: no number (no clutter)
+    const k = tower.length, ok = tower.every((c, i) => game.order[i] === c);
+    const below = k ? arena.cubePos(tower[k - 1]) : arena.padPos();
+    view.setGhost(playing && next && ok && k < 3 ? [below[0], below[1], 0.02 + 0.04 * k] : null, next);
+    return;
+  }
+  view.setGhost(null);
   const show = session.playing && game.task === 'sequence';
   const placed = game.placedOrder(), next = game.nextInOrder();
   view.setZoneLabels(show ? game.order.map((c, i) => ({
@@ -247,7 +261,7 @@ function updateHelpers(arena, game, view, session) {
 
 // ---------------------------------------------- on-screen info
 function updateHud(arena, game, fps, session) {
-  const st = game.cubeStatus();
+  const st = game.goalStatus();
   const clock = { waiting: 'move to start', running: `${game.elapsed().toFixed(1)} / ${TIME_LIMIT} s`,
                   done: `${game.elapsed().toFixed(1)} s (finished)` }[game.state];
   const t = arena.target;
@@ -259,15 +273,20 @@ function updateHud(arena, game, fps, session) {
   }).join(' ');
   $('gripper').textContent = `${arena.closed ? 'CLOSED' : 'open'} · yaw ${(arena.yaw * 180 / Math.PI).toFixed(0)}°`;
   $('ready').classList.toggle('hidden', !(session.playing && game.state !== 'done' && graspReady(arena)));
-  $('task-text').textContent = game.instruction;
-  const seq = game.task === 'sequence';
+  $('task-text').textContent = game.instruction + (game.task === 'stack'
+    ? ' Tip: line the cube up with the glowing outline and lower it slowly (hold Shift).' : '');
+  const seq = game.task === 'sequence' || game.task === 'stack';
   $('order-row').classList.toggle('hidden', !seq);
   $('order-dd').classList.toggle('hidden', !seq);
+  $('order-row').textContent = game.task === 'stack' ? 'Tower' : 'Order';
   if (seq) {
-    const placed = game.placedOrder(), next = game.nextInOrder();
-    $('order-dd').innerHTML = game.order.map((c, i) => `<span class="chip ${c} ${placed[i] === c ? 'ok' : c === next ? 'next' : 'todo'}">${
-      i + 1}. ${c}${placed[i] === c ? ' ✓' : ''}</span>`).join(' ');
+    const placed = game.task === 'stack' ? game.stack().cubes : game.placedOrder(), next = game.nextInOrder();
+    const where = game.task === 'stack' ? ['bottom', 'middle', 'top'] : null;
+    const html = game.order.map((c, i) => `<span class="chip ${c} ${placed[i] === c ? 'ok' : c === next ? 'next' : 'todo'}">${
+      i + 1}. ${c}${where ? ` · ${where[i]}` : ''}${placed[i] === c ? ' ✓' : ''}</span>`);
+    $('order-dd').innerHTML = (where ? html.reverse() : html).join(where ? '<br>' : ' ');   // the tower is drawn top first
   }
+  $('finish-btn').classList.toggle('hidden', session.phase !== 'scored' || game.state === 'done');
   $('target').textContent = `x ${t[0].toFixed(3)}  y ${t[1].toFixed(3)}  z ${t[2].toFixed(3)} m`;
   $('fps').textContent = `${fps.toFixed(0)} fps`;
 
@@ -276,12 +295,17 @@ function updateHud(arena, game, fps, session) {
     const r = game.result;
     if (panel.dataset.round !== String(r.round)) {
       panel.dataset.round = String(r.round);
-      $('r-how').textContent = { complete: 'all cubes placed', player: 'finished by you', time: 'time is up' }[r.finished_by];
+      $('r-how').textContent = { complete: r.task === 'stack' ? 'tower complete' : 'all cubes placed', player: 'finished by you',
+                                 time: 'time is up', abandoned: 'stopped' }[r.finished_by] ?? r.finished_by;
       $('r-time').textContent = `${r.seconds.toFixed(1)} s`;
       $('r-acc').textContent = `${r.accuracy_pct.toFixed(1)} %`;
       $('r-score').textContent = `${r.score.toFixed(1)}`;
+      const levels = ['bottom', 'middle', 'top'];
       $('r-cubes').innerHTML = r.cubes.map((c) => `<li><span class="chip ${c.color}">${c.color}</span> ${
-        c.correct ? `in zone, ${c.distance_cm.toFixed(1)} cm off centre${c.in_order === false ? ' · <b class="warn">out of order (½ points)</b>' : ''}`
+        r.task === 'stack'
+          ? (c.correct ? `${levels[c.level]} of the tower, ${(c.offset_mm / 10).toFixed(1)} cm off${c.in_order === false ? ` · <b class="warn">should be ${levels[c.target_level]} (½ points)</b>` : ''}`
+            : c.off_table ? 'fell off the table' : 'not in the tower')
+          : c.correct ? `in zone, ${c.distance_cm.toFixed(1)} cm off centre${c.in_order === false ? ' · <b class="warn">out of order (½ points)</b>' : ''}`
           : c.in_wrong_zone ? 'in the wrong zone' : c.off_table ? 'fell off the table' : 'not placed'}</li>`).join('');
     }
     const scored = session.phase === 'scored';
@@ -315,7 +339,7 @@ function updatePhase(session, game) {
     $('final-acc').textContent = `${s.accuracy.toFixed(1)} %`;
     $('final-time').textContent = `${s.seconds.toFixed(1)} s`;
     $('final-games').innerHTML = session.results.map((r) =>
-      `<li>Game ${r.game} (${r.task === 'sequence' ? 'in order' : 'sort'}): <b>${r.score.toFixed(1)}</b> points · ${
+      `<li>Game ${r.game} (${TASK_NAMES[r.task] ?? r.task}): <b>${r.score.toFixed(1)}</b> points · ${
         r.accuracy_pct.toFixed(1)} % · ${r.seconds.toFixed(1)} s</li>`).join('');
     $('final-note').textContent = p === 'finished'
       ? (session.attempt.local ? 'Local test mode: results were NOT saved.' : 'Your results have been saved. You can close this tab.')

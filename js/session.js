@@ -4,10 +4,11 @@
 
 import { addEpisode, finishAttempt, startAttempt, submitFeedback } from './backend.js';
 import { SCORED_ROUNDS } from './config.js';
-import { DATA_VERSION } from './game.js';
+import { DATA_VERSION, TASK_NAMES } from './game.js';
 
-// Game 1 = sort (any order), game 2 = sequence (the order shown on screen).
-export const SCORED_TASKS = ['sort', 'sequence'];
+// Game 1 = sort (each cube into its zone), game 2 = stack (a tower in the order shown on screen).
+export const SCORED_TASKS = ['sort', 'stack'];
+const other = (task) => (task === 'sort' ? 'stack' : 'sort');
 
 const MIN_EPISODE_TICKS = 190;         // about 3 s of real play; shorter practice tries are not worth storing
 
@@ -30,7 +31,7 @@ export class Session {
 
   get playing() { return ['practice', 'scored', 'extra'].includes(this.phase); }
   get label() {
-    const task = this.game.task === 'sequence' ? 'in order' : 'sort';
+    const task = TASK_NAMES[this.game.task] ?? this.game.task;
     if (this.phase === 'practice') return `Practice (${task}) · not scored`;
     if (this.phase === 'scored') return `Game ${this.index + 1} of ${SCORED_ROUNDS} (${task}) · scored`;
     if (this.phase === 'extra') return `Bonus round ${this.extraDone + 1} · helps train robots 🤖`;
@@ -48,7 +49,7 @@ export class Session {
    *  so players practise both and the dataset gets both. */
   newPractice(sameLayout = false) {
     if (this.phase !== 'practice' && this.phase !== 'extra') return;
-    const task = sameLayout ? this.game.task : (this.game.task === 'sort' ? 'sequence' : 'sort');
+    const task = sameLayout ? this.game.task : other(this.game.task);
     this._newRound(this.phase, sameLayout ? this.game.seed : undefined, task);
     this.onChange();
   }
@@ -63,7 +64,7 @@ export class Session {
   /** After saving: optional bonus rounds that only feed the dataset. */
   startExtra() {
     if (this.phase !== 'finished') return;
-    this._newRound('extra', undefined, this.extraDone % 2 ? 'sequence' : 'sort');
+    this._newRound('extra', undefined, SCORED_TASKS[this.extraDone % 2]);
     this.onChange();
   }
 
@@ -158,10 +159,20 @@ export class Session {
     const mean = (a) => (a.length ? Math.round(a.reduce((s, v) => s + v, 0) / a.length) : null);
     const episode = {
       p_kind: this.kind, p_version: DATA_VERSION, p_seed: g.seed, p_control: this.controlUsed ?? 'keyboard', p_task: g.task,
-      p_result: { ...g.result }, p_log: g.log,
+      p_result: { ...g.result }, p_log: g.log, p_states: g.states,
       p_meta: { calibration: this.calibration ?? null, fps: mean(this.stats.fps), camera_fps: mean(this.stats.cameraFps),
-                screen: typeof screen !== 'undefined' ? `${screen.width}x${screen.height}` : null },
+                screen: typeof screen !== 'undefined' ? `${screen.width}x${screen.height}` : null,
+                browser: browserName(), state_layout: 'tick, qpos[30], qvel[27], qdes[7]' },
     };
     addEpisode(this.attempt, episode).then((ok) => { if (ok) { this.episodesSaved += 1; this.onChange(); } });
   }
+}
+
+/** Browser engine + version (exact replay is guaranteed on the same JavaScript engine). */
+function browserName() {
+  if (typeof navigator === 'undefined') return null;
+  const b = navigator.userAgentData?.brands?.find((x) => !/Not.A.Brand|Chromium/.test(x.brand));
+  if (b) return `${b.brand} ${b.version}`;
+  const m = navigator.userAgent.match(/(Firefox|Edg|Chrome|Version)\/(\d+)/);
+  return m ? `${m[1] === 'Version' ? 'Safari' : m[1]} ${m[2]}` : navigator.userAgent.slice(0, 60);
 }

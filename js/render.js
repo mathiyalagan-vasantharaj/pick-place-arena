@@ -113,11 +113,30 @@ export class SceneView {
         this.scene.add(sp);
       }
       const bob = it.state === 'next' ? 0.012 * Math.sin(performance.now() / 220) : 0;
-      sp.position.set(it.pos[0], it.pos[1], 0.11 + bob);
+      sp.position.set(it.pos[0], it.pos[1], (it.z ?? 0.11) + bob);
     }
     for (const [c, sp] of Object.entries(this.labels)) {
       if (!seen.has(c)) { this.scene.remove(sp); sp.material.map.dispose(); sp.material.dispose(); delete this.labels[c]; }
     }
+  }
+
+  /** Stacking game: a glowing outline cube where the next cube belongs. pos = centre or null (hidden). */
+  setGhost(pos, color) {
+    if (!this.ghost) {
+      const box = new THREE.BoxGeometry(0.042, 0.042, 0.042);
+      this.ghost = new THREE.Group();
+      this.ghost.add(new THREE.Mesh(box, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.18, depthWrite: false })));
+      this.ghost.add(new THREE.LineSegments(new THREE.EdgesGeometry(box), new THREE.LineBasicMaterial({ transparent: true, opacity: 0.95 })));
+      this.ghost.renderOrder = 5;
+      this.scene.add(this.ghost);
+    }
+    this.ghost.visible = Boolean(pos);
+    if (!pos) return;
+    const col = new THREE.Color(LABEL_COLORS[color] ?? '#ffffff');
+    const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 260);
+    this.ghost.children[0].material.color.copy(col); this.ghost.children[0].material.opacity = 0.1 + 0.15 * pulse;
+    this.ghost.children[1].material.color.copy(col).lerp(new THREE.Color('#ffffff'), 0.35);
+    this.ghost.position.set(...pos);
   }
 
   geomOfBody(name) {
