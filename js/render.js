@@ -180,7 +180,11 @@ export class SceneView {
     r.setScissorTest(true);
     r.setScissor(left, bottom, w, h);
     r.setViewport(left, bottom, w, h);
+    // the floating numbers are for the main view only: up close they would fill the whole gripper camera
+    const labels = Object.values(this.labels);
+    labels.forEach((sp) => { sp.visible = false; });
     r.render(this.scene, cam);
+    labels.forEach((sp) => { sp.visible = true; });
     r.setScissorTest(false);
     r.setViewport(0, 0, size.x, size.y);
   }
